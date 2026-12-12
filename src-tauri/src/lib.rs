@@ -18,17 +18,48 @@ use state::AppState;
 use tauri::image::Image;
 use tauri::Manager;
 
+/// Sends panics to the same log file as the rest of the app, then runs the
+/// default hook so development builds still print to stderr.
+fn install_panic_hook() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("panic: {info}");
+        default_hook(info);
+    }));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            log::info!("second instance opened; focusing the main window");
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .max_file_size(5 * 1024 * 1024)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            install_panic_hook();
+            log::info!("Keel {} starting", env!("CARGO_PKG_VERSION"));
+
             let config_dir = app
                 .path()
                 .app_config_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("keel"));
+            if let Ok(log_dir) = app.path().app_log_dir() {
+                log::info!("logs: {}", log_dir.display());
+            }
             app.manage(AppState::new(config_dir));
             if let Some(window) = app.get_webview_window("main") {
                 if let Ok(icon) = Image::from_bytes(include_bytes!("../icons/32x32.png")) {
@@ -101,6 +132,8 @@ pub fn run() {
             commands::settings_get,
             commands::settings_set,
             commands::get_app_version,
+            commands::open_logs,
+            commands::log_frontend,
             commands::collection_read,
             commands::collection_save,
             commands::folder_read,

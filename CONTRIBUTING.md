@@ -34,7 +34,8 @@ That runs the UI tests and `cargo test --workspace --features keel/cli`.
 ## Reporting issues
 
 Use the issue templates. Include the Keel version, your OS, and steps to
-reproduce. For crashes, attach the relevant log output.
+reproduce. For crashes, attach the relevant log output (Settings → General →
+Open logs). Logs stay on your machine and are never uploaded automatically.
 
 ## Code of Conduct
 

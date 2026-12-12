@@ -170,6 +170,9 @@ export const api = {
   settingsSet: (settings: AppSettings) =>
     invoke<void>("settings_set", { settings }),
   appVersion: () => invoke<string>("get_app_version"),
+  openLogs: () => invoke<void>("open_logs"),
+  logFrontend: (level: "info" | "warn" | "error", message: string) =>
+    invoke<void>("log_frontend", { level, message }),
 
   graphqlIntrospect: (url: string, headers: KV[]) =>
     invoke<GqlSchema>("graphql_introspect", { args: { url, headers } }),

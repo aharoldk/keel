@@ -226,6 +226,18 @@ export function SettingsModal() {
                 />
               </div>
             </Row>
+            <Row label="Diagnostics">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  api
+                    .openLogs()
+                    .catch((e) => useKeel.getState().toast(String(e), "error"));
+                }}
+              >
+                Open logs
+              </Button>
+            </Row>
           </div>
         )}
 

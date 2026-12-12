@@ -971,6 +971,29 @@ pub async fn get_app_version() -> Result<String, String> {
     Ok(env!("CARGO_PKG_VERSION").to_string())
 }
 
+/// Opens the OS log directory so users can attach logs to a bug report.
+#[tauri::command]
+pub async fn open_logs(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    use tauri_plugin_opener::OpenerExt;
+
+    let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    app.opener()
+        .open_path(dir.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Frontend crashes land in the same file as backend panics.
+#[tauri::command]
+pub fn log_frontend(level: String, message: String) {
+    match level.as_str() {
+        "error" => log::error!("frontend: {message}"),
+        "warn" => log::warn!("frontend: {message}"),
+        _ => log::info!("frontend: {message}"),
+    }
+}
+
 // ---------- graphql / websocket / grpc ----------
 
 #[derive(serde::Deserialize)]

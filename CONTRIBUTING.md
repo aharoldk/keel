@@ -23,6 +23,14 @@ npm test
 
 That runs the UI tests and `cargo test --workspace --features keel/cli`.
 
+CI also runs the type checker and Clippy, so run them before opening a pull
+request:
+
+```bash
+npm --prefix ui run typecheck
+cargo clippy --workspace --all-targets --features keel/cli -- -D warnings
+```
+
 ## Pull requests
 
 - Open pull requests against `main`.

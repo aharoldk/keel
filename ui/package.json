@@ -6,8 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "dev:app": "npm --prefix .. run dev",
     "build:app": "npm --prefix .. run build",

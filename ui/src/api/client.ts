@@ -32,6 +32,8 @@ export const api = {
     invoke<WorkspaceInfo>("workspace_open", { path }),
   workspaceInit: (path: string, name: string) =>
     invoke<WorkspaceInfo>("workspace_init", { path, name }),
+  workspaceClone: (url: string, dest: string) =>
+    invoke<WorkspaceInfo>("workspace_clone", { url, dest }),
   workspaceClose: () => invoke<void>("workspace_close"),
   workspaceInfo: () => invoke<WorkspaceInfo | null>("workspace_info"),
   workspacePeek: (path: string) =>

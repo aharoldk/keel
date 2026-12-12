@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, FolderOpen, FolderPlus } from "lucide-react";
+import { ChevronDown, FolderOpen, FolderPlus, GitBranch } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button, Modal } from "@/components/ui";
 import { cn } from "@/utils";
 import { tabIsDirty, useKeel } from "@/state/store";
 import { CreateWorkspaceModal } from "@/features/onboarding/CreateWorkspaceModal";
+import { CloneWorkspaceModal } from "./CloneWorkspaceModal";
 
 function folderName(path: string): string {
   return path.replace(/[/\\]+$/, "").split(/[/\\]/).pop() ?? path;
@@ -20,6 +21,7 @@ export function WorkspaceMenu() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
   const [pending, setPending] = useState<(() => void) | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -116,6 +118,14 @@ export function WorkspaceMenu() {
             <FolderOpen size={13} className="shrink-0 text-fg-2" />
             Open Project…
           </button>
+          <button
+            type="button"
+            className={itemCls}
+            onClick={() => guard(() => setCloneOpen(true))}
+          >
+            <GitBranch size={13} className="shrink-0 text-fg-2" />
+            Clone Project…
+          </button>
           {recentList.length > 0 && (
             <>
               <div className="mx-3 my-1 border-t border-line-0" />
@@ -143,6 +153,7 @@ export function WorkspaceMenu() {
       )}
 
       <CreateWorkspaceModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <CloneWorkspaceModal open={cloneOpen} onClose={() => setCloneOpen(false)} />
 
       <Modal
         open={pending !== null}

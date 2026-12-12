@@ -182,23 +182,26 @@ pub fn stage(root: &Path, paths: Option<&[String]>) -> Result<(), String> {
     let repo = open(root)?;
     let mut index = repo.index().map_err(|e| e.to_string())?;
 
-    if paths.is_none() {
-        // Add everything: new + modified + deleted worktree files.
-        index
-            .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
-            .map_err(|e| e.to_string())?;
-        index
-            .update_all(["*"].iter(), None)
-            .map_err(|e| e.to_string())?;
-    } else {
-        for path in paths.unwrap() {
-            match index.add_path(std::path::Path::new(path)) {
-                Ok(()) => {}
-                Err(_) => {
-                    // Probably deleted on disk → record the deletion.
-                    index
-                        .remove_path(std::path::Path::new(path))
-                        .map_err(|e| format!("stage `{path}`: {e}"))?;
+    match paths {
+        None => {
+            // Add everything: new + modified + deleted worktree files.
+            index
+                .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
+                .map_err(|e| e.to_string())?;
+            index
+                .update_all(["*"].iter(), None)
+                .map_err(|e| e.to_string())?;
+        }
+        Some(paths) => {
+            for path in paths {
+                match index.add_path(std::path::Path::new(path)) {
+                    Ok(()) => {}
+                    Err(_) => {
+                        // Probably deleted on disk → record the deletion.
+                        index
+                            .remove_path(std::path::Path::new(path))
+                            .map_err(|e| format!("stage `{path}`: {e}"))?;
+                    }
                 }
             }
         }
@@ -210,15 +213,14 @@ pub fn unstage(root: &Path, paths: Option<&[String]>) -> Result<(), String> {
     let repo = open(root)?;
     let head = repo.head().ok();
     let target = head.as_ref().and_then(|h| h.peel_to_commit().ok());
-    let default_paths: Vec<String> = if paths.is_none() {
-        status(root)?
+    let default_paths: Vec<String> = match paths {
+        None => status(root)?
             .entries
             .into_iter()
             .filter(|e| e.staged)
             .map(|e| e.path)
-            .collect()
-    } else {
-        paths.unwrap().to_vec()
+            .collect(),
+        Some(paths) => paths.to_vec(),
     };
     repo.reset_default(
         target.as_ref().map(|c| c.as_object()),
@@ -356,6 +358,52 @@ fn time_to_rfc3339(time: git2::Time) -> String {
 
 pub fn init(root: &Path) -> Result<(), String> {
     Repository::init(root).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Clones `url` into `dest`. The destination may be absent or an empty
+/// directory; anything else is refused so a clone never overwrites work.
+///
+/// Shells out to `git` like `pull`/`push` do, so HTTPS credentials and SSH
+/// keys come from the user's own Git configuration. `GIT_TERMINAL_PROMPT=0`
+/// keeps a missing credential from hanging the app.
+pub fn clone(url: &str, dest: &Path) -> Result<(), String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err("repository URL is required".into());
+    }
+    if dest.exists() {
+        let non_empty = std::fs::read_dir(dest)
+            .map_err(|e| format!("read `{}`: {e}", dest.display()))?
+            .next()
+            .is_some();
+        if non_empty {
+            return Err(format!(
+                "`{}` already exists and is not empty",
+                dest.display()
+            ));
+        }
+    }
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("create `{}`: {e}", parent.display()))?;
+    }
+    let dest_arg = dest.to_string_lossy().into_owned();
+    let out = Command::new("git")
+        .args(["clone", "--", url, &dest_arg])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map_err(|e| format!("git not found on PATH ({e})"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let msg = if stderr.is_empty() { stdout } else { stderr };
+        return Err(if msg.is_empty() {
+            format!("clone `{url}` failed")
+        } else {
+            msg
+        });
+    }
     Ok(())
 }
 
@@ -890,5 +938,43 @@ mod tests {
         let entry = st.entries.iter().find(|e| e.path == "a.yaml").expect("entry");
         assert_ne!(entry.status, "conflicted");
         assert!(entry.staged);
+    }
+
+    #[test]
+    fn clone_refuses_a_non_empty_destination() {
+        let dir = TempDir::new().expect("dir");
+        let dest = dir.path().join("dest");
+        std::fs::create_dir(&dest).expect("dest");
+        write(&dest.join("keep.txt"), "keep");
+        let err = clone("https://example.invalid/repo.git", &dest).expect_err("not empty");
+        assert!(err.contains("not empty"), "{err}");
+    }
+
+    #[test]
+    fn clone_requires_a_url() {
+        let dir = TempDir::new().expect("dir");
+        let err = clone("   ", &dir.path().join("dest")).expect_err("no url");
+        assert!(err.contains("required"), "{err}");
+    }
+
+    #[test]
+    fn clone_accepts_an_empty_destination() {
+        let dir = TempDir::new().expect("dir");
+        let source = dir.path().join("source.git");
+        Repository::init_bare(&source).expect("source");
+        let dest = dir.path().join("empty");
+        std::fs::create_dir(&dest).expect("dest");
+        clone(source.to_str().expect("utf8"), &dest).expect("clone");
+        assert!(dest.join(".git").exists());
+    }
+
+    #[test]
+    fn clone_from_a_local_repository() {
+        let dir = TempDir::new().expect("dir");
+        let source = dir.path().join("source.git");
+        Repository::init_bare(&source).expect("source");
+        let dest = dir.path().join("nested/dest");
+        clone(source.to_str().expect("utf8"), &dest).expect("clone");
+        assert!(dest.join(".git").exists());
     }
 }

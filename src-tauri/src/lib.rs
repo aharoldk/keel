@@ -40,6 +40,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::workspace_open,
             commands::workspace_init,
+            commands::workspace_clone,
             commands::workspace_close,
             commands::workspace_info,
             commands::workspace_peek,

@@ -29,8 +29,10 @@ describe("Welcome", () => {
     ).toBeTruthy();
     expect(screen.getByText("Open workspace")).toBeTruthy();
     expect(screen.getByText("Create workspace")).toBeTruthy();
+    expect(screen.getByText("Clone project")).toBeTruthy();
     expect(screen.getByText("Choose an existing Keel folder")).toBeTruthy();
-    expect(screen.getByText("Scaffold a new collection")).toBeTruthy();
+    expect(screen.getByText("Scaffold a new Git-backed collection")).toBeTruthy();
+    expect(screen.getByText("Clone a repository and open it")).toBeTruthy();
     expect(screen.getByText("MIT License")).toBeTruthy();
     expect(screen.getByText("Keel 0.1.0")).toBeTruthy();
   });
@@ -72,7 +74,7 @@ describe("Welcome", () => {
 
     render(<Welcome />);
     fireEvent.click(
-      screen.getByText("Scaffold a new collection").closest("button")!,
+      screen.getByText("Scaffold a new Git-backed collection").closest("button")!,
     );
     expect(screen.getAllByText("Create workspace").length).toBe(2);
     const nameInput = screen.getByDisplayValue("My API") as HTMLInputElement;

@@ -13,6 +13,14 @@ flows/**/*.yaml          saved request sequences
 .keel/history.jsonl      append-only send history (never committed)
 ```
 
+## Creating and cloning
+
+In the desktop app:
+
+- **New Project** writes `collection.yaml` and runs `git init` when the folder is not already a repository. You can commit locally right away; add a remote later from the Git panel.
+- **Clone Project** clones a repository URL into a folder you pick and opens it as a workspace. The folder must be absent or empty — Keel never clones over existing files. The cloned tree has to contain `collection.yaml`; if it does not, Keel reports it instead of opening an empty project.
+- **Open Project** expects an existing workspace. Use it for folders you already have, including repositories cloned outside Keel.
+
 ## File rules
 
 - **`collection.yaml`** sits at the workspace root. It names the collection and can carry default variables, auth, headers and scripts for every request inside it. Without it, a folder is not discovered as a workspace — the CLI walks up looking for this file.

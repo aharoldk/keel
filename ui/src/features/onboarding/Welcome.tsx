@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { FolderOpen, FolderPlus } from "lucide-react";
+import { FolderOpen, FolderPlus, GitBranch } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useKeel } from "@/state/store";
 import { CreateWorkspaceModal } from "./CreateWorkspaceModal";
+import { CloneWorkspaceModal } from "@/features/workspace/CloneWorkspaceModal";
 import { WindowControls } from "@/features/shell/Toolbar";
 
 export function Welcome() {
@@ -12,6 +13,7 @@ export function Welcome() {
   const toast = useKeel((s) => s.toast);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
 
   const chooseOpen = async () => {
     const picked = await openDialog({ directory: true });
@@ -68,7 +70,17 @@ export function Welcome() {
         >
           <FolderPlus size={18} className="text-accent" />
           <span className="text-sm font-medium text-fg-0">Create workspace</span>
-          <span className="text-xs text-fg-2">Scaffold a new collection</span>
+          <span className="text-xs text-fg-2">Scaffold a new Git-backed collection</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCloneOpen(true)}
+          className="w-64 text-left border border-line-0 rounded-md p-4 hover:border-accent/50 hover:bg-bg-1 cursor-pointer flex flex-col gap-1.5 focus-visible:ring-1 ring-accent/60 outline-none"
+        >
+          <GitBranch size={18} className="text-accent" />
+          <span className="text-sm font-medium text-fg-0">Clone project</span>
+          <span className="text-xs text-fg-2">Clone a repository and open it</span>
         </button>
       </div>
 
@@ -81,6 +93,7 @@ export function Welcome() {
       </div>
 
       <CreateWorkspaceModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <CloneWorkspaceModal open={cloneOpen} onClose={() => setCloneOpen(false)} />
     </div>
   );
 }

@@ -136,6 +136,7 @@ interface KeelState {
 
   openWorkspace: (path: string) => Promise<WorkspaceInfo | null>;
   createWorkspace: (path: string, name: string) => Promise<void>;
+  cloneWorkspace: (url: string, dest: string) => Promise<WorkspaceInfo>;
   importPostman: (sourcePath: string, folder: string) => Promise<string[]>;
   closeWorkspace: () => Promise<void>;
   removeRecent: (path: string) => Promise<void>;
@@ -379,14 +380,29 @@ export const useKeel = create<KeelState>((set, get) => ({
     try {
       const ws = await api.workspaceInit(path, name);
       set({ workspace: ws, tabs: [], activePath: null, editorTabs: [], activeEditor: null, contentPanel: null });
-      const recent = [path, ...(get().settings.recentWorkspaces ?? []).filter((p) => p !== path)].slice(0, 10);
-      await get().saveSettings({ lastWorkspace: path, recentWorkspaces: recent });
+      const recent = [ws.root, ...(get().settings.recentWorkspaces ?? []).filter((p) => p !== ws.root)].slice(0, 10);
+      await get().saveSettings({ lastWorkspace: ws.root, recentWorkspaces: recent });
       await get().refreshAll();
       get().toast(`Workspace “${ws.name}” created`, "success");
       maybeShowGettingStarted();
     } catch (e) {
       get().toast(String(e), "error");
     }
+  },
+
+  async cloneWorkspace(url, dest) {
+    const ws = await api.workspaceClone(url, dest);
+    set({ workspace: ws, tabs: [], activePath: null, editorTabs: [], activeEditor: null, contentPanel: null });
+    const recent = [ws.root, ...(get().settings.recentWorkspaces ?? []).filter((p) => p !== ws.root)].slice(0, 10);
+    await get().saveSettings({ lastWorkspace: ws.root, recentWorkspaces: recent });
+    await get().refreshAll();
+    const savedEnv = localStorage.getItem(`keel.env.${ws.root}`);
+    if (savedEnv && get().envs.some((e) => e.fileName === savedEnv)) {
+      set({ activeEnv: savedEnv });
+    }
+    get().toast(`Cloned “${ws.name}”`, "success");
+    maybeShowGettingStarted();
+    return ws;
   },
 
   async importPostman(sourcePath, folder) {

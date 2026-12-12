@@ -56,6 +56,7 @@ describe("WorkspaceMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: /My API/ }));
     expect(screen.getByText("New Project…")).toBeTruthy();
     expect(screen.getByText("Open Project…")).toBeTruthy();
+    expect(screen.getByText("Clone Project…")).toBeTruthy();
     expect(screen.getByText("Recent projects")).toBeTruthy();
     expect(screen.getByText("one")).toBeTruthy();
     expect(screen.getByText("two")).toBeTruthy();

@@ -40,6 +40,7 @@ pub async fn workspace_open(
     *ctx.workspace.lock().await = Some(std::path::PathBuf::from(&info.root));
     *ctx.prev.lock().await = None;
     start_watcher(&app, &ctx, std::path::Path::new(&info.root));
+    log::info!("workspace opened: {}", info.root);
     Ok(info)
 }
 
@@ -75,9 +76,15 @@ fn start_watcher(app: &tauri::AppHandle, ctx: &AppState, root: &std::path::Path)
         },
     ) {
         Ok(w) => w,
-        Err(_) => return,
+        Err(e) => {
+            log::warn!("workspace watcher unavailable: {e}");
+            return;
+        }
     };
-    let _ = watcher.watch(root.as_path(), notify::RecursiveMode::Recursive);
+    if let Err(e) = watcher.watch(root.as_path(), notify::RecursiveMode::Recursive) {
+        log::warn!("workspace watcher failed: {e}");
+        return;
+    }
     if let Ok(mut slot) = ctx.watcher.lock() {
         *slot = Some(watcher);
     }
@@ -90,15 +97,54 @@ fn stop_watcher(ctx: &AppState) {
 }
 
 #[tauri::command]
-pub async fn workspace_init(path: String, name: String, ctx: Ctx<'_>) -> Result<WorkspaceInfoDto, String> {
-    let info = workspace::init_workspace(std::path::Path::new(&path), &name)?;
+pub async fn workspace_init(
+    app: tauri::AppHandle,
+    path: String,
+    name: String,
+    ctx: Ctx<'_>,
+) -> Result<WorkspaceInfoDto, String> {
+    let mut info = workspace::init_workspace(std::path::Path::new(&path), &name)?;
+    if !info.has_git {
+        match gitutil::init(std::path::Path::new(&info.root)) {
+            Ok(()) => info.has_git = true,
+            Err(e) => log::warn!("git init failed for `{}`: {e}", info.root),
+        }
+    }
     *ctx.workspace.lock().await = Some(std::path::PathBuf::from(&info.root));
+    *ctx.prev.lock().await = None;
+    start_watcher(&app, &ctx, std::path::Path::new(&info.root));
+    log::info!("workspace created: {}", info.root);
+    Ok(info)
+}
+
+/// Clones a repository and opens it as a workspace.
+#[tauri::command]
+pub async fn workspace_clone(
+    app: tauri::AppHandle,
+    url: String,
+    dest: String,
+    ctx: Ctx<'_>,
+) -> Result<WorkspaceInfoDto, String> {
+    let clone_url = url.clone();
+    let clone_dest = std::path::PathBuf::from(&dest);
+    tauri::async_runtime::spawn_blocking(move || gitutil::clone(&clone_url, &clone_dest))
+        .await
+        .map_err(|e| format!("clone task failed: {e}"))??;
+
+    let info = workspace::open_workspace(std::path::Path::new(&dest)).map_err(|e| {
+        format!("cloned, but `{dest}` is not a Keel workspace: {e}")
+    })?;
+    *ctx.workspace.lock().await = Some(std::path::PathBuf::from(&info.root));
+    *ctx.prev.lock().await = None;
+    start_watcher(&app, &ctx, std::path::Path::new(&info.root));
+    log::info!("workspace cloned: {url} -> {}", info.root);
     Ok(info)
 }
 
 #[tauri::command]
 pub async fn workspace_close(ctx: Ctx<'_>) -> Result<(), String> {
     stop_watcher(&ctx);
+    log::info!("workspace closed");
     *ctx.workspace.lock().await = None;
     ctx.transient.lock().await.clear();
     *ctx.prev.lock().await = None;
@@ -107,7 +153,7 @@ pub async fn workspace_close(ctx: Ctx<'_>) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn workspace_info(ctx: Ctx<'_>) -> Result<Option<WorkspaceInfoDto>, String> {
-    with_workspace(&ctx, |root| workspace::open_workspace(root)).await.map(Some).or(Ok(None))
+    with_workspace(&ctx, workspace::open_workspace).await.map(Some).or(Ok(None))
 }
 
 /// Reads a workspace's display info without switching the open workspace.
@@ -120,7 +166,7 @@ pub async fn workspace_peek(path: String) -> Result<Option<WorkspaceInfoDto>, St
 
 #[tauri::command]
 pub async fn workspace_load_tree(ctx: Ctx<'_>) -> Result<Vec<TreeNodeDto>, String> {
-    with_workspace(&ctx, |root| workspace::load_tree(root)).await
+    with_workspace(&ctx, workspace::load_tree).await
 }
 
 #[tauri::command]
@@ -288,7 +334,7 @@ pub async fn send_request(
         proxy_url: settings.proxy_url.clone().filter(|s| !s.trim().is_empty()),
         insecure_tls: settings.insecure_tls,
         ca_cert_path: settings.ca_cert_path.clone().filter(|s| !s.trim().is_empty()),
-        max_redirects: settings.max_redirects.max(0).min(50),
+        max_redirects: settings.max_redirects.clamp(0, 50),
     };
 
     let env_display_name = env_label.clone().unwrap_or_default();
@@ -360,7 +406,7 @@ pub async fn prev_refs(ctx: Ctx<'_>) -> Result<Vec<String>, String> {
 
 #[tauri::command]
 pub async fn collection_read(ctx: Ctx<'_>) -> Result<CollectionDoc, String> {
-    with_workspace(&ctx, |root| workspace::load_collection(root)).await
+    with_workspace(&ctx, workspace::load_collection).await
 }
 
 #[tauri::command]
@@ -433,7 +479,7 @@ pub async fn run_folder(
         proxy_url: settings.proxy_url.clone().filter(|s| !s.trim().is_empty()),
         insecure_tls: settings.insecure_tls,
         ca_cert_path: settings.ca_cert_path.clone().filter(|s| !s.trim().is_empty()),
-        max_redirects: settings.max_redirects.max(0).min(50),
+        max_redirects: settings.max_redirects.clamp(0, 50),
     };
 
     let ws_root = root.to_string_lossy().into_owned();
@@ -594,7 +640,7 @@ pub async fn history_list(limit: Option<usize>, ctx: Ctx<'_>) -> Result<Vec<Hist
 
 #[tauri::command]
 pub async fn history_clear(ctx: Ctx<'_>) -> Result<(), String> {
-    with_workspace(&ctx, |root| history::clear(root)).await
+    with_workspace(&ctx, history::clear).await
 }
 
 #[tauri::command]
@@ -635,7 +681,7 @@ pub async fn git_unstage(paths: Option<Vec<String>>, ctx: Ctx<'_>) -> Result<(),
 
 #[tauri::command]
 pub async fn git_discard(ctx: Ctx<'_>) -> Result<(), String> {
-    with_workspace(&ctx, |root| gitutil::discard(root)).await
+    with_workspace(&ctx, gitutil::discard).await
 }
 
 #[tauri::command]
@@ -650,7 +696,7 @@ pub async fn git_log(limit: Option<usize>, ctx: Ctx<'_>) -> Result<Vec<gitutil::
 
 #[tauri::command]
 pub async fn git_init(ctx: Ctx<'_>) -> Result<(), String> {
-    with_workspace(&ctx, |root| gitutil::init(root)).await
+    with_workspace(&ctx, gitutil::init).await
 }
 
 #[tauri::command]
@@ -1195,12 +1241,12 @@ pub async fn ai_generate(args: AiGenerateArgs, ctx: Ctx<'_>) -> Result<String, S
 
 #[tauri::command]
 pub async fn flow_list(ctx: Ctx<'_>) -> Result<Vec<FlowSummaryDto>, String> {
-    with_workspace(&ctx, |root| workspace::flow_list(root)).await
+    with_workspace(&ctx, workspace::flow_list).await
 }
 
 #[tauri::command]
 pub async fn flow_tree(ctx: Ctx<'_>) -> Result<Vec<FlowTreeNodeDto>, String> {
-    with_workspace(&ctx, |root| workspace::flow_tree(root)).await
+    with_workspace(&ctx, workspace::flow_tree).await
 }
 
 #[tauri::command]

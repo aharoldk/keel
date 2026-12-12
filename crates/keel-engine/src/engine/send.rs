@@ -71,20 +71,11 @@ pub struct SendOutput {
     pub captured: Option<PrevResponse>,
 }
 
+#[derive(Default)]
 struct ResolveStats {
     used: Vec<String>,
     missing: Vec<String>,
     secrets_used: Vec<String>,
-}
-
-impl Default for ResolveStats {
-    fn default() -> Self {
-        Self {
-            used: Vec::new(),
-            missing: Vec::new(),
-            secrets_used: Vec::new(),
-        }
-    }
 }
 
 impl ResolveStats {
@@ -120,6 +111,7 @@ fn enabled_rows(rows: Option<&Vec<crate::model::KV>>) -> Vec<crate::model::KV> {
 }
 
 /// Builds the scope stack. `transient` is the highest layer.
+#[allow(clippy::too_many_arguments)]
 fn make_scopes<'a>(
     workspace_doc: Option<&'a WorkspaceDoc>,
     env: Option<&'a EnvDoc>,
@@ -207,7 +199,7 @@ pub fn resolve_doc(
     env_values: &BTreeMap<String, String>,
     secret_source: &dyn SecretSource,
 ) -> RequestDoc {
-    let mut transient = BTreeMap::new();
+    let transient = BTreeMap::new();
     let scopes = make_scopes(
         workspace_doc,
         env,
@@ -215,7 +207,7 @@ pub fn resolve_doc(
         folder_vars,
         doc,
         &BTreeMap::new(),
-        &mut transient,
+        &transient,
         env_values,
     );
     let resolve = |t: &str| {
@@ -916,7 +908,7 @@ fn resolve_auth(
     }
 }
 
-fn secret_source_ref<'a>(s: &'a dyn SecretSource) -> &'a dyn SecretSource {
+fn secret_source_ref(s: &dyn SecretSource) -> &dyn SecretSource {
     s
 }
 
@@ -1128,6 +1120,7 @@ fn json_string_body(value: &str) -> String {
     quoted[1..quoted.len() - 1].to_string()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn finish_error(
     doc: &RequestDoc,
     template_url: &str,

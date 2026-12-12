@@ -230,6 +230,7 @@ pub fn run_tests(assertions: &[TestAssertion], ctx: &ResponseCtx) -> Vec<TestRes
 }
 
 #[cfg(test)]
+#[allow(clippy::module_inception)]
 mod tests {
     use super::*;
     use std::collections::BTreeMap;

@@ -392,8 +392,10 @@ mod tests {
 
     #[test]
     fn endpoint_defaults() {
-        let mut s = AppSettings::default();
-        s.ai_provider = "openai".into();
+        let mut s = AppSettings {
+            ai_provider: "openai".into(),
+            ..Default::default()
+        };
         assert_eq!(endpoint(&s), "https://api.openai.com/v1/chat/completions");
         s.ai_provider = "anthropic".into();
         assert_eq!(endpoint(&s), "https://api.anthropic.com/v1/messages");

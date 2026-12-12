@@ -102,12 +102,12 @@ async fn run_folder_passes() {
     std::fs::create_dir_all(root.join("smoke")).unwrap();
     std::fs::write(
         root.join("smoke/one.yaml"),
-        yaml_of(&req("One", "{{baseUrl}}/one".into(), 200)).unwrap(),
+        yaml_of(&req("One", "{{baseUrl}}/one", 200)).unwrap(),
     )
     .unwrap();
     std::fs::write(
         root.join("smoke/two.yaml"),
-        yaml_of(&req("Two", "{{baseUrl}}/two".into(), 200)).unwrap(),
+        yaml_of(&req("Two", "{{baseUrl}}/two", 200)).unwrap(),
     )
     .unwrap();
 
@@ -136,7 +136,7 @@ async fn failing_test_exits_1() {
     workspace(&root, &server.uri());
     std::fs::write(
         root.join("bad.yaml"),
-        yaml_of(&req("Bad", "{{baseUrl}}/bad".into(), 200)).unwrap(),
+        yaml_of(&req("Bad", "{{baseUrl}}/bad", 200)).unwrap(),
     )
     .unwrap();
 
@@ -165,7 +165,7 @@ fn version_list_and_help() {
     std::fs::create_dir_all(root.join("users")).unwrap();
     std::fs::write(
         root.join("users/list.yaml"),
-        yaml_of(&req("List Users", "{{baseUrl}}/users".into(), 200)).unwrap(),
+        yaml_of(&req("List Users", "{{baseUrl}}/users", 200)).unwrap(),
     )
     .unwrap();
 

@@ -770,10 +770,10 @@ fn map_auth(auth: &Value, name: &str, warnings: &mut Vec<String>) -> Option<Auth
             Value::Array(items) => items
                 .iter()
                 .find(|i| i.get("key").and_then(|k| k.as_str()) == Some(key))
-                .and_then(|i| match i.get("value") {
-                    Some(Value::String(s)) => Some(s.clone()),
-                    Some(Value::Null) | None => Some(String::new()),
-                    Some(other) => Some(other.to_string()),
+                .map(|i| match i.get("value") {
+                    Some(Value::String(s)) => s.clone(),
+                    Some(Value::Null) | None => String::new(),
+                    Some(other) => other.to_string(),
                 })
                 .unwrap_or_default(),
             Value::Object(map) => map

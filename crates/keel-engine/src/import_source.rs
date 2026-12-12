@@ -126,7 +126,7 @@ fn nonempty_str(doc: &Value, key: &str) -> bool {
 /// skipped so it doesn't overwrite the open workspace.
 pub fn import_zip(bytes: &[u8], root: &Path, folder: &str) -> Result<OpenApiResultDto, String> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("read zip: {e}"))?;
-    if archive.len() == 0 {
+    if archive.is_empty() {
         return Err("The ZIP is empty.".into());
     }
     let mut files = Vec::new();

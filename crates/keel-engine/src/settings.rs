@@ -128,19 +128,21 @@ mod tests {
     #[test]
     fn roundtrip() {
         let dir = tempfile::tempdir().expect("dir");
-        let mut s = AppSettings::default();
-        s.theme = "light".into();
-        s.request_timeout_sec = 11;
-        s.proxy_url = Some("http://127.0.0.1:8080".into());
-        s.insecure_tls = true;
-        s.ca_cert_path = Some("/tmp/ca.pem".into());
-        s.send_cookies = false;
-        s.store_cookies = true;
-        s.max_redirects = 3;
-        s.auto_save = true;
-        s.auto_save_interval = 750;
+        let mut s = AppSettings {
+            theme: "light".into(),
+            request_timeout_sec: 11,
+            proxy_url: Some("http://127.0.0.1:8080".into()),
+            insecure_tls: true,
+            ca_cert_path: Some("/tmp/ca.pem".into()),
+            send_cookies: false,
+            store_cookies: true,
+            max_redirects: 3,
+            auto_save: true,
+            auto_save_interval: 750,
+            recent_workspaces: vec!["/tmp/a".into(), "/tmp/b".into()],
+            ..Default::default()
+        };
         s.shortcuts.insert("save".into(), "ctrl+shift+s".into());
-        s.recent_workspaces = vec!["/tmp/a".into(), "/tmp/b".into()];
         s.save(dir.path()).expect("save");
         let loaded = AppSettings::load(dir.path());
         assert_eq!(loaded.theme, "light");

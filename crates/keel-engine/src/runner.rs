@@ -30,6 +30,12 @@ pub const KEY_SKIP_REQUEST: &str = "__keel.skipRequest";
 const MAX_JUMPS: usize = 1000;
 const IGNORED_DIRS: &[&str] = &[".git", ".keel", "environments", "node_modules", "target"];
 
+/// Builds the secret source for an environment display name.
+pub type SecretSourceFactory = Box<dyn Fn(&str) -> Box<dyn SecretSource> + Send + Sync>;
+
+/// Opens a URL in the user's browser (tests pass a no-op).
+pub type BrowserOpener = std::sync::Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
 /// Everything the runner needs that isn't a Tauri state object.
 pub struct RunEnv {
     pub root: PathBuf,
@@ -38,10 +44,10 @@ pub struct RunEnv {
     pub http: HttpOptions,
     /// Builds the secret source for an environment *display* name (tests pass
     /// a fake; the CLI wires a real keyring adapter).
-    pub secret_source_factory: Box<dyn Fn(&str) -> Box<dyn SecretSource> + Send + Sync>,
+    pub secret_source_factory: SecretSourceFactory,
     // ---- v2 (JS runtime, oauth2, cookies) ----
     pub oauth_cache: std::sync::Arc<crate::auth::oauth2::Oauth2Cache>,
-    pub open_browser: std::sync::Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>,
+    pub open_browser: BrowserOpener,
     pub cookie_jar: std::sync::Arc<std::sync::Mutex<crate::cookies::CookieJar>>,
     pub send_cookies: bool,
     pub store_cookies: bool,
@@ -421,10 +427,11 @@ pub async fn run_folder(
             }
             match apply_next_request(&names, index, Some(target_name)) {
                 Some(t) => {
-                    for j in (index + 1)..t {
+                    for (j, (rel_j, doc_j, _)) in
+                        items.iter().enumerate().take(t).skip(index + 1)
+                    {
                         let sj = pass * n + j;
                         if statuses[sj].is_none() {
-                            let (rel_j, doc_j, _) = &items[j];
                             statuses[sj] = Some((
                                 status_item(
                                     rel_j,
@@ -635,10 +642,12 @@ mod tests {
         }
     }
 
-    fn collector() -> (
+    type Collector = (
         Box<dyn Fn(RunnerEvent) + Send + Sync>,
         Arc<Mutex<Vec<RunnerEvent>>>,
-    ) {
+    );
+
+    fn collector() -> Collector {
         let sink = Arc::new(Mutex::new(Vec::new()));
         let s2 = sink.clone();
         (

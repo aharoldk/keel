@@ -737,7 +737,7 @@ mod tests {
             Some(expected.as_str())
         );
         let form = form_of(&received[0].body);
-        assert!(form.get("client_secret").is_none(), "secret must not be in body");
+        assert!(!form.contains_key("client_secret"), "secret must not be in body");
     }
 
     #[tokio::test]

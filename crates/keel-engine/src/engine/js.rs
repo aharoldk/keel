@@ -478,7 +478,7 @@ let f = unsafe { NativeFunction::from_closure(move |_this, args, ctx| -> JsResul
                 let s = v.to_string(ctx)?;
                 Ok(s.to_std_string_escaped())
             };
-            let op = js_str(args.get(0).ok_or_else(|| {
+            let op = js_str(args.first().ok_or_else(|| {
                 JsError::from_native(JsNativeError::typ().with_message("__keel(op, payload)"))
             })?)?;
             let payload_raw = args.get(1).cloned().unwrap_or_else(JsValue::undefined);
@@ -774,7 +774,7 @@ mod tests {
             assert_eq!(h.transient.get("token").map(String::as_str), Some("abc"));
             assert_eq!(h.env_updates.get("token").and_then(|v| v.as_deref()), Some("abc"));
             assert_eq!(h.transient.get("col").map(String::as_str), Some("c2"));
-            assert!(h.env_updates.get("col").is_none());
+            assert!(!h.env_updates.contains_key("col"));
             assert!(h.skip_request);
         }
 

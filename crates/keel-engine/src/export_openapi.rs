@@ -24,7 +24,7 @@ pub fn export_openapi(root: &Path, folder_rel: &str) -> Result<String, String> {
     }
 
     let mut requests: Vec<(Vec<String>, RequestDoc)> = Vec::new();
-    collect_requests(root, &start, &mut Vec::new(), &mut requests)?;
+    collect_requests(&start, &mut Vec::new(), &mut requests)?;
 
     let (server_url, server_note) = resolve_server(root, &collection);
 
@@ -353,7 +353,6 @@ fn request_body_content(body: &Body) -> Option<serde_json::Map<String, Value>> {
 }
 
 fn collect_requests(
-    root: &Path,
     dir: &Path,
     tags: &mut Vec<String>,
     out: &mut Vec<(Vec<String>, RequestDoc)>,
@@ -371,7 +370,7 @@ fn collect_requests(
         }
         if path.is_dir() {
             tags.push(name);
-            collect_requests(root, &path, tags, out)?;
+            collect_requests(&path, tags, out)?;
             tags.pop();
         } else if name.ends_with(".yaml") && name != "folder.yaml" && name != "collection.yaml" {
             let Ok(text) = std::fs::read_to_string(&path) else {

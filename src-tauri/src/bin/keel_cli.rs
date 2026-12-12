@@ -157,10 +157,7 @@ fn discover(start: &Path) -> Option<PathBuf> {
         if cursor.join(workspace::COLLECTION_FILE).is_file() {
             return Some(cursor.canonicalize().unwrap_or(cursor));
         }
-        match cursor.parent() {
-            Some(p) => cursor = p.to_path_buf(),
-            None => return None,
-        }
+        cursor = cursor.parent()?.to_path_buf();
     }
 }
 
@@ -201,7 +198,7 @@ fn to_rel(root: &Path, cwd: &Path, raw: &str) -> Result<String, String> {
     if rel.is_empty() {
         return Ok(String::new());
     }
-    workspace::safe_join(root, &rel).map(|_| rel).map_err(|e| e)
+    workspace::safe_join(root, &rel).map(|_| rel)
 }
 
 /// Maps `--env` (file name, stem, or display name) to an env file name.
@@ -325,6 +322,7 @@ impl Tally {
 }
 
 /// One printable result line; `url` is always the unresolved template.
+#[allow(clippy::too_many_arguments)]
 fn item_line(
     method: &str,
     url: &str,
@@ -728,7 +726,7 @@ fn cmd_import_spec(kind: &str, args: &[String], cwd: &Path) -> i32 {
     if !source.is_file() {
         return fail(format!("`{raw}` is not a file"));
     }
-    let root = match root_or_fail(cwd, &[raw.clone()]) {
+    let root = match root_or_fail(cwd, std::slice::from_ref(&raw)) {
         Ok(r) => r,
         Err(e) => return fail(e),
     };

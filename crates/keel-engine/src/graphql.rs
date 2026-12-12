@@ -240,10 +240,7 @@ pub fn named_type(type_ref: &GqlTypeRef) -> Option<&str> {
                 return Some(name);
             }
         }
-        match cur.of_type.as_deref() {
-            Some(inner) => cur = inner,
-            None => return None,
-        }
+        cur = cur.of_type.as_deref()?;
     }
 }
 

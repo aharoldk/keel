@@ -404,7 +404,7 @@ pub struct GrpcCall {
 /// Field list for decoding responses: the output message's fields, resolved
 /// by name from `messages`. Falls back to `fields` when the output is empty
 /// or unknown (e.g. older callers that don't send it).
-fn output_fields<'a>(call: &'a GrpcCall) -> &'a [ProtoField] {
+fn output_fields(call: &GrpcCall) -> &[ProtoField] {
     if call.output.is_empty() {
         return &call.fields;
     }
@@ -786,7 +786,7 @@ where
                 }
                 let message = buf[5..5 + len].to_vec();
                 buf.drain(..5 + len);
-                let out_fields = output_fields(&call);
+                let out_fields = output_fields(call);
                 if out_fields.is_empty() {
                     emit_event("message", Some(hex_preview(&message)), None, None);
                     continue;

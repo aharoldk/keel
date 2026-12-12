@@ -377,8 +377,8 @@ pub fn folder_meta_for(dir: &Path) -> Option<crate::model::FolderMetaDto> {
         .scripts
         .as_ref()
         .map(|s| {
-            s.pre_request.as_deref().unwrap_or("").trim().is_empty() == false
-                || s.post_response.as_deref().unwrap_or("").trim().is_empty() == false
+            !s.pre_request.as_deref().unwrap_or("").trim().is_empty()
+                || !s.post_response.as_deref().unwrap_or("").trim().is_empty()
         })
         .unwrap_or(false);
     Some(crate::model::FolderMetaDto {
@@ -681,7 +681,7 @@ pub const FLOW_DIR: &str = "flows";
 pub fn flow_list(root: &Path) -> Result<Vec<crate::model::FlowSummaryDto>, String> {
     let mut items = Vec::new();
     collect_flows(root, &root.join(FLOW_DIR), &mut items)?;
-    items.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    items.sort_by_key(|i| i.name.to_lowercase());
     Ok(items)
 }
 
@@ -1195,7 +1195,7 @@ pub fn env_list(root: &Path) -> Vec<EnvSummaryDto> {
             }
         }
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_key(|o| o.name.to_lowercase());
     out
 }
 
@@ -1449,8 +1449,8 @@ mod tests {
         assert_eq!(reordered, "ping.yaml");
         let tree = load_tree(&root).expect("tree");
         let names: Vec<&str> = tree.iter().map(|n| n.name.as_str()).collect();
-        assert_eq!(names.first().map(|s| *s), Some("users"));
-        assert_eq!(names.last().map(|s| *s), Some("Ping"));
+        assert_eq!(names.first().copied(), Some("users"));
+        assert_eq!(names.last().copied(), Some("Ping"));
 
         let again = move_node(&root, "ping.yaml", &users).expect("move again");
         let collision = create_request(&root, "", "Ping").expect("second ping");

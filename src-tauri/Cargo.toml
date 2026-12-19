@@ -50,7 +50,7 @@ reqwest = { version = "0.12", default-features = false, features = [
   "socks",
 ] }
 git2 = { version = "0.19", default-features = false }
-notify = "8"
+notify = "9"
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
 keel-engine = { path = "../crates/keel-engine" }

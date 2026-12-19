@@ -24,13 +24,7 @@ pub fn request_to_curl(doc: &RequestDoc) -> String {
     if !params.is_empty() {
         let query = params
             .iter()
-            .map(|kv| {
-                format!(
-                    "{}={}",
-                    encode(kv.name.trim()),
-                    encode(kv.value.trim())
-                )
-            })
+            .map(|kv| format!("{}={}", encode(kv.name.trim()), encode(kv.value.trim())))
             .collect::<Vec<_>>()
             .join("&");
         url.push('?');
@@ -153,9 +147,12 @@ pub fn request_to_curl(doc: &RequestDoc) -> String {
                     .as_deref()
                     .map(|v| v.trim().to_string())
                     .unwrap_or_default();
-                let vars: serde_json::Value =
-                    serde_json::from_str(if variables.is_empty() { "null" } else { &variables })
-                        .unwrap_or(serde_json::Value::String(variables));
+                let vars: serde_json::Value = serde_json::from_str(if variables.is_empty() {
+                    "null"
+                } else {
+                    &variables
+                })
+                .unwrap_or(serde_json::Value::String(variables));
                 let payload = serde_json::json!({
                     "query": body.query.clone().unwrap_or_default(),
                     "variables": vars,
@@ -203,8 +200,7 @@ mod tests {
     #[test]
     fn unreserved_query_chars_stay_literal() {
         // A resolved Ory flow id must export as-is, not `%2D`-mangled.
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -214,8 +210,7 @@ request:
     - name: flow
       value: "d0e6e1ec-8483-4eaf-86a9-5043b992617d"
       enabled: true
-"#,
-        );
+"#);
         let curl = request_to_curl(&d);
         assert!(
             curl.contains("?flow=d0e6e1ec-8483-4eaf-86a9-5043b992617d"),
@@ -225,8 +220,7 @@ request:
 
     #[test]
     fn reserved_query_chars_are_still_encoded() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -236,16 +230,14 @@ request:
     - name: q
       value: "a b+c#d"
       enabled: true
-"#,
-        );
+"#);
         let curl = request_to_curl(&d);
         assert!(curl.contains("?q=a%20b%2Bc%23d"), "{curl}");
     }
 
     #[test]
     fn get_with_params_and_headers() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -262,8 +254,7 @@ request:
     - name: Accept
       value: application/json
       enabled: true
-"#,
-        );
+"#);
         let curl = request_to_curl(&d);
         assert!(curl.contains("-X GET"), "{curl}");
         assert!(curl.contains("'{{baseUrl}}/users?page=2'"), "{curl}");
@@ -273,8 +264,7 @@ request:
 
     #[test]
     fn json_body_and_bearer() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -286,8 +276,7 @@ request:
 auth:
   type: bearer
   token: "{{accessToken}}"
-"#,
-        );
+"#);
         let curl = request_to_curl(&d);
         assert!(curl.contains("--data-raw '{\"name\": \"Ada\"}'"), "{curl}");
         assert!(curl.contains("-H 'Authorization: Bearer {{accessToken}}'"));
@@ -296,8 +285,7 @@ auth:
 
     #[test]
     fn basic_and_multipart() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -313,8 +301,7 @@ auth:
   type: basic
   username: ada
   password: "p@ss"
-"#,
-        );
+"#);
         let curl = request_to_curl(&d);
         assert!(curl.contains("-u 'ada:p@ss'"), "{curl}");
         assert!(curl.contains("-F 'file=@./doc.pdf'"), "{curl}");
@@ -322,8 +309,7 @@ auth:
 
     #[test]
     fn shell_escaping() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -332,8 +318,7 @@ request:
   body:
     type: text
     content: "it's here"
-"#,
-        );
+"#);
         let curl = request_to_curl(&d);
         assert!(curl.contains(r"it'\''s here"), "{curl}");
     }

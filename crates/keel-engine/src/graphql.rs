@@ -112,7 +112,11 @@ pub struct GqlSchema {
 }
 
 /// POSTs the standard introspection query and returns a compact schema.
-pub async fn introspect(url: &str, headers: &[(String, String)], timeout_secs: u64) -> Result<GqlSchema, String> {
+pub async fn introspect(
+    url: &str,
+    headers: &[(String, String)],
+    timeout_secs: u64,
+) -> Result<GqlSchema, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(timeout_secs.max(1)))
         .build()
@@ -132,11 +136,18 @@ pub async fn introspect(url: &str, headers: &[(String, String)], timeout_secs: u
     let status = response.status();
     let text = response.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
-        return Err(format!("introspection HTTP {status}: {}", truncate(&text, 240)));
+        return Err(format!(
+            "introspection HTTP {status}: {}",
+            truncate(&text, 240)
+        ));
     }
-    let value: Value = serde_json::from_str(&text).map_err(|e| format!("introspection JSON: {e}"))?;
+    let value: Value =
+        serde_json::from_str(&text).map_err(|e| format!("introspection JSON: {e}"))?;
     if let Some(errors) = value.get("errors").filter(|e| !e.is_null()) {
-        return Err(format!("introspection errors: {}", truncate(&errors.to_string(), 240)));
+        return Err(format!(
+            "introspection errors: {}",
+            truncate(&errors.to_string(), 240)
+        ));
     }
     parse_schema(value.get("data").unwrap_or(&Value::Null))
 }
@@ -162,7 +173,11 @@ fn parse_schema(data: &Value) -> Result<GqlSchema, String> {
         if name.starts_with("__") || name.is_empty() {
             continue;
         }
-        let kind = raw.get("kind").and_then(|k| k.as_str()).unwrap_or("").to_string();
+        let kind = raw
+            .get("kind")
+            .and_then(|k| k.as_str())
+            .unwrap_or("")
+            .to_string();
         let fields = raw
             .get("fields")
             .and_then(|f| f.as_array())
@@ -176,7 +191,10 @@ fn parse_schema(data: &Value) -> Result<GqlSchema, String> {
                     .filter_map(|v| {
                         Some(GqlEnumValue {
                             name: v.get("name")?.as_str()?.to_string(),
-                            description: v.get("description").and_then(|d| d.as_str()).map(str::to_string),
+                            description: v
+                                .get("description")
+                                .and_then(|d| d.as_str())
+                                .map(str::to_string),
                         })
                     })
                     .collect()
@@ -185,7 +203,10 @@ fn parse_schema(data: &Value) -> Result<GqlSchema, String> {
         types.push(GqlType {
             kind,
             name: name.to_string(),
-            description: raw.get("description").and_then(|d| d.as_str()).map(str::to_string),
+            description: raw
+                .get("description")
+                .and_then(|d| d.as_str())
+                .map(str::to_string),
             fields,
             enum_values,
         });
@@ -201,7 +222,10 @@ fn parse_schema(data: &Value) -> Result<GqlSchema, String> {
 fn parse_field(raw: &Value) -> Option<GqlField> {
     Some(GqlField {
         name: raw.get("name")?.as_str()?.to_string(),
-        description: raw.get("description").and_then(|d| d.as_str()).map(str::to_string),
+        description: raw
+            .get("description")
+            .and_then(|d| d.as_str())
+            .map(str::to_string),
         args: raw
             .get("args")
             .and_then(|a| a.as_array())
@@ -214,8 +238,14 @@ fn parse_field(raw: &Value) -> Option<GqlField> {
 fn parse_arg(raw: &Value) -> Option<GqlArg> {
     Some(GqlArg {
         name: raw.get("name")?.as_str()?.to_string(),
-        description: raw.get("description").and_then(|d| d.as_str()).map(str::to_string),
-        default_value: raw.get("defaultValue").and_then(|d| d.as_str()).map(str::to_string),
+        description: raw
+            .get("description")
+            .and_then(|d| d.as_str())
+            .map(str::to_string),
+        default_value: raw
+            .get("defaultValue")
+            .and_then(|d| d.as_str())
+            .map(str::to_string),
         type_ref: parse_type_ref(raw.get("type")?)?,
     })
 }
@@ -260,8 +290,22 @@ pub fn is_list(type_ref: &GqlTypeRef) -> bool {
 /// Human-readable type, e.g. `[String!]!`.
 pub fn type_string(type_ref: &GqlTypeRef) -> String {
     match type_ref.kind.as_str() {
-        "NON_NULL" => format!("{}!", type_ref.of_type.as_ref().map(|t| type_string(t)).unwrap_or_default()),
-        "LIST" => format!("[{}]", type_ref.of_type.as_ref().map(|t| type_string(t)).unwrap_or_default()),
+        "NON_NULL" => format!(
+            "{}!",
+            type_ref
+                .of_type
+                .as_ref()
+                .map(|t| type_string(t))
+                .unwrap_or_default()
+        ),
+        "LIST" => format!(
+            "[{}]",
+            type_ref
+                .of_type
+                .as_ref()
+                .map(|t| type_string(t))
+                .unwrap_or_default()
+        ),
         _ => type_ref.name.clone().unwrap_or_default(),
     }
 }
@@ -284,7 +328,11 @@ pub struct SelectionArg {
 }
 
 /// Builds a GraphQL operation document from a field selection.
-pub fn build_query(operation: &str, root_field: &str, selection: &[Selection]) -> Result<String, String> {
+pub fn build_query(
+    operation: &str,
+    root_field: &str,
+    selection: &[Selection],
+) -> Result<String, String> {
     let op = match operation {
         "query" | "mutation" | "subscription" => operation,
         _ => return Err(format!("unknown operation `{operation}`")),
@@ -359,10 +407,21 @@ mod tests {
     fn builds_nested_query_with_args() {
         let sel = vec![Selection {
             name: "user".into(),
-            args: vec![SelectionArg { name: "id".into(), value: "$id".into() }],
+            args: vec![SelectionArg {
+                name: "id".into(),
+                value: "$id".into(),
+            }],
             children: vec![
-                Selection { name: "id".into(), args: vec![], children: vec![] },
-                Selection { name: "name".into(), args: vec![], children: vec![] },
+                Selection {
+                    name: "id".into(),
+                    args: vec![],
+                    children: vec![],
+                },
+                Selection {
+                    name: "name".into(),
+                    args: vec![],
+                    children: vec![],
+                },
             ],
         }];
         let q = build_query("query", "user", &[]).unwrap();
@@ -380,9 +439,21 @@ mod tests {
 
     #[test]
     fn type_string_unwraps_wrappers() {
-        let inner = GqlTypeRef { kind: "SCALAR".into(), name: Some("String".into()), of_type: None };
-        let list = GqlTypeRef { kind: "LIST".into(), name: None, of_type: Some(Box::new(inner)) };
-        let nn = GqlTypeRef { kind: "NON_NULL".into(), name: None, of_type: Some(Box::new(list)) };
+        let inner = GqlTypeRef {
+            kind: "SCALAR".into(),
+            name: Some("String".into()),
+            of_type: None,
+        };
+        let list = GqlTypeRef {
+            kind: "LIST".into(),
+            name: None,
+            of_type: Some(Box::new(inner)),
+        };
+        let nn = GqlTypeRef {
+            kind: "NON_NULL".into(),
+            name: None,
+            of_type: Some(Box::new(list)),
+        };
         assert_eq!(type_string(&nn), "[String]!");
         assert!(is_list(&nn));
         assert_eq!(named_type(&nn), Some("String"));

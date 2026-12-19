@@ -11,14 +11,18 @@ use tokio::sync::mpsc;
 /// Spins up a WebSocket echo server that greets on connect and echoes
 /// everything it receives. Returns the port and a join handle.
 async fn echo_server() -> (u16, tokio::task::JoinHandle<()>) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
     let port = listener.local_addr().expect("addr").port();
     let handle = tokio::spawn(async move {
         // Accept one connection, echo frames back.
         let Ok((stream, _)) = listener.accept().await else {
             return;
         };
-        let ws = tokio_tungstenite::accept_async(stream).await.expect("accept");
+        let ws = tokio_tungstenite::accept_async(stream)
+            .await
+            .expect("accept");
         let (mut write, mut read) = ws.split();
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::Message;
@@ -107,7 +111,8 @@ async fn sends_binary_and_receives_base64() {
     let open = rx.recv().await.expect("open event");
     assert_eq!(open.kind, "open");
 
-    hub.send_binary(&sid, vec![0x00, 0x01, 0xff]).expect("send binary");
+    hub.send_binary(&sid, vec![0x00, 0x01, 0xff])
+        .expect("send binary");
 
     let echoed = loop {
         let ev = rx.recv().await.expect("message event");
@@ -152,22 +157,28 @@ async fn rejects_a_non_ws_url() {
 
 #[tokio::test]
 async fn receives_server_initiated_close() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
     let port = listener.local_addr().expect("addr").port();
     let server = tokio::spawn(async move {
         let Ok((stream, _)) = listener.accept().await else {
             return;
         };
-        let ws = tokio_tungstenite::accept_async(stream).await.expect("accept");
+        let ws = tokio_tungstenite::accept_async(stream)
+            .await
+            .expect("accept");
         let (mut write, _) = ws.split();
         use futures_util::SinkExt;
-        use tokio_tungstenite::tungstenite::protocol::frame::CloseFrame;
         use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+        use tokio_tungstenite::tungstenite::protocol::frame::CloseFrame;
         let _ = write
-            .send(tokio_tungstenite::tungstenite::Message::Close(Some(CloseFrame {
-                code: CloseCode::Normal,
-                reason: "goodbye".into(),
-            })))
+            .send(tokio_tungstenite::tungstenite::Message::Close(Some(
+                CloseFrame {
+                    code: CloseCode::Normal,
+                    reason: "goodbye".into(),
+                },
+            )))
             .await;
     });
 
@@ -203,4 +214,3 @@ async fn receives_server_initiated_close() {
 
     let _ = tokio::time::timeout(Duration::from_secs(2), server).await;
 }
-

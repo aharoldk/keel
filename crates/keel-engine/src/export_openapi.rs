@@ -97,7 +97,9 @@ pub fn export_openapi(root: &Path, folder_rel: &str) -> Result<String, String> {
             // Deterministic: first (sorted) request wins; report the clash.
             continue;
         }
-        item.as_object_mut().expect("object").insert(method, Value::Object(op));
+        item.as_object_mut()
+            .expect("object")
+            .insert(method, Value::Object(op));
     }
 
     let mut doc_root = serde_json::Map::new();
@@ -116,13 +118,15 @@ pub fn export_openapi(root: &Path, folder_rel: &str) -> Result<String, String> {
         info.insert("description".into(), json!(description));
     }
     doc_root.insert("info".into(), Value::Object(info));
-    doc_root.insert(
-        "servers".into(),
-        json!([{ "url": server_url }]),
-    );
+    doc_root.insert("servers".into(), json!([{ "url": server_url }]));
     doc_root.insert("paths".into(), Value::Object(paths));
 
-    if collection.auth.as_ref().map(|a| a.auth_type != AuthType::None).unwrap_or(false) {
+    if collection
+        .auth
+        .as_ref()
+        .map(|a| a.auth_type != AuthType::None)
+        .unwrap_or(false)
+    {
         let mut schemes = schemes.clone();
         if let Some(scheme) = register_scheme(collection.auth.as_ref().expect("auth"), &mut schemes)
         {
@@ -156,9 +160,9 @@ fn register_scheme(auth: &Auth, schemes: &mut BTreeMap<String, Value>) -> Option
             Some("basic".into())
         }
         AuthType::Bearer => {
-            schemes
-                .entry("bearer".into())
-                .or_insert_with(|| json!({ "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }));
+            schemes.entry("bearer".into()).or_insert_with(
+                || json!({ "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }),
+            );
             Some("bearer".into())
         }
         AuthType::Digest => {
@@ -477,21 +481,32 @@ request:
         assert_eq!(doc["paths"]["/users"]["get"]["summary"], "List Users");
         assert_eq!(doc["paths"]["/users/{id}"]["get"]["tags"][0], "users");
         assert_eq!(doc["paths"]["/posts"]["post"]["tags"][0], "posts");
-        assert_eq!(doc["paths"]["/users"]["get"]["description"], "Page through users");
+        assert_eq!(
+            doc["paths"]["/users"]["get"]["description"],
+            "Page through users"
+        );
     }
 
     #[test]
     fn parameters_query_header_path() {
         let dir = ws();
         let doc = export(&dir);
-        let list = doc["paths"]["/users"]["get"]["parameters"].as_array().unwrap();
-        assert!(list.iter().any(|p| p["name"] == "page" && p["in"] == "query"));
-        assert!(list.iter().any(|p| p["name"] == "Accept" && p["in"] == "header"));
+        let list = doc["paths"]["/users"]["get"]["parameters"]
+            .as_array()
+            .unwrap();
+        assert!(list
+            .iter()
+            .any(|p| p["name"] == "page" && p["in"] == "query"));
+        assert!(list
+            .iter()
+            .any(|p| p["name"] == "Accept" && p["in"] == "header"));
         assert!(
             !list.iter().any(|p| p["name"] == "gone"),
             "disabled rows excluded"
         );
-        let get = doc["paths"]["/users/{id}"]["get"]["parameters"].as_array().unwrap();
+        let get = doc["paths"]["/users/{id}"]["get"]["parameters"]
+            .as_array()
+            .unwrap();
         let id = get.iter().find(|p| p["name"] == "id").expect("path param");
         assert_eq!(id["required"], true);
         assert_eq!(id["schema"]["type"], "string");
@@ -510,7 +525,10 @@ request:
                 .len(),
             0
         );
-        assert_eq!(doc["components"]["securitySchemes"]["bearer"]["scheme"], "bearer");
+        assert_eq!(
+            doc["components"]["securitySchemes"]["bearer"]["scheme"],
+            "bearer"
+        );
         assert!(doc["paths"]["/users"]["get"].get("security").is_none());
     }
 
@@ -541,8 +559,8 @@ request:
   url: "https://api.example.com/v1/things"
 "#,
         );
-        let doc: Value = serde_json::from_str(&export_openapi(root, "").expect("export"))
-            .expect("json");
+        let doc: Value =
+            serde_json::from_str(&export_openapi(root, "").expect("export")).expect("json");
         assert_eq!(doc["servers"][0]["url"], "{{baseUrl}}");
         assert!(doc["info"]["description"]
             .as_str()
@@ -565,7 +583,13 @@ request:
         assert!(scoped["paths"].get("/users").is_some());
         assert!(scoped["paths"].get("/posts").is_none());
         // Tags are relative to the export root, so the scoped run has none.
-        assert_eq!(scoped["paths"]["/users"]["get"]["tags"].as_array().unwrap().len(), 0);
+        assert_eq!(
+            scoped["paths"]["/users"]["get"]["tags"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
         export_openapi(dir.path(), "does-not-exist").expect_err("missing folder errors");
     }
 

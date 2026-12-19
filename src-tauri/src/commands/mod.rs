@@ -5,13 +5,13 @@ use base64::Engine as _;
 use std::collections::BTreeMap;
 use tauri::{Emitter, State};
 
+use crate::auth::oauth2::Oauth2Cache;
 use crate::engine::send::{send as engine_send, SendInput};
 use crate::gitutil;
 use crate::history;
 use crate::model::*;
 use crate::secrets;
 use crate::settings::AppSettings;
-use crate::auth::oauth2::Oauth2Cache;
 use crate::state::{AppState, KeyringSecrets};
 use crate::workspace;
 
@@ -57,8 +57,8 @@ fn start_watcher(app: &tauri::AppHandle, ctx: &AppState, root: &std::path::Path)
     let last: std::sync::Arc<StdMutex<Instant>> =
         std::sync::Arc::new(StdMutex::new(Instant::now() - Duration::from_secs(60)));
     use notify::Watcher as _;
-    let mut watcher = match notify::recommended_watcher(
-        move |res: Result<notify::Event, notify::Error>| {
+    let mut watcher =
+        match notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
             if let Ok(event) = res {
                 if !event.paths.iter().any(|p| p.starts_with(&root_watch)) {
                     return;
@@ -73,14 +73,13 @@ fn start_watcher(app: &tauri::AppHandle, ctx: &AppState, root: &std::path::Path)
                 *last = Instant::now();
                 let _ = app2.emit("workspace://changed", ());
             }
-        },
-    ) {
-        Ok(w) => w,
-        Err(e) => {
-            log::warn!("workspace watcher unavailable: {e}");
-            return;
-        }
-    };
+        }) {
+            Ok(w) => w,
+            Err(e) => {
+                log::warn!("workspace watcher unavailable: {e}");
+                return;
+            }
+        };
     if let Err(e) = watcher.watch(root.as_path(), notify::RecursiveMode::Recursive) {
         log::warn!("workspace watcher failed: {e}");
         return;
@@ -131,9 +130,8 @@ pub async fn workspace_clone(
         .await
         .map_err(|e| format!("clone task failed: {e}"))??;
 
-    let info = workspace::open_workspace(std::path::Path::new(&dest)).map_err(|e| {
-        format!("cloned, but `{dest}` is not a Keel workspace: {e}")
-    })?;
+    let info = workspace::open_workspace(std::path::Path::new(&dest))
+        .map_err(|e| format!("cloned, but `{dest}` is not a Keel workspace: {e}"))?;
     *ctx.workspace.lock().await = Some(std::path::PathBuf::from(&info.root));
     *ctx.prev.lock().await = None;
     start_watcher(&app, &ctx, std::path::Path::new(&info.root));
@@ -153,7 +151,10 @@ pub async fn workspace_close(ctx: Ctx<'_>) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn workspace_info(ctx: Ctx<'_>) -> Result<Option<WorkspaceInfoDto>, String> {
-    with_workspace(&ctx, workspace::open_workspace).await.map(Some).or(Ok(None))
+    with_workspace(&ctx, workspace::open_workspace)
+        .await
+        .map(Some)
+        .or(Ok(None))
 }
 
 /// Reads a workspace's display info without switching the open workspace.
@@ -190,8 +191,15 @@ pub async fn request_save(path: String, doc: RequestDoc, ctx: Ctx<'_>) -> Result
 }
 
 #[tauri::command]
-pub async fn request_rename(path: String, new_name: String, ctx: Ctx<'_>) -> Result<String, String> {
-    with_workspace(&ctx, |root| workspace::rename_request(root, &path, &new_name)).await
+pub async fn request_rename(
+    path: String,
+    new_name: String,
+    ctx: Ctx<'_>,
+) -> Result<String, String> {
+    with_workspace(&ctx, |root| {
+        workspace::rename_request(root, &path, &new_name)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -216,7 +224,10 @@ pub async fn node_reorder(
     before: bool,
     ctx: Ctx<'_>,
 ) -> Result<String, String> {
-    with_workspace(&ctx, |root| workspace::reorder_node(root, &path, &target, before)).await
+    with_workspace(&ctx, |root| {
+        workspace::reorder_node(root, &path, &target, before)
+    })
+    .await
 }
 
 // ---------- environments & secrets ----------
@@ -250,7 +261,10 @@ pub async fn env_values_read(
     file_name: String,
     ctx: Ctx<'_>,
 ) -> Result<BTreeMap<String, String>, String> {
-    with_workspace(&ctx, |root| Ok(workspace::env_values_read(root, &file_name))).await
+    with_workspace(&ctx, |root| {
+        Ok(workspace::env_values_read(root, &file_name))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -260,20 +274,27 @@ pub async fn env_value_set(
     value: String,
     ctx: Ctx<'_>,
 ) -> Result<(), String> {
-    with_workspace(&ctx, |root| workspace::env_value_set(root, &file_name, &name, &value)).await
+    with_workspace(&ctx, |root| {
+        workspace::env_value_set(root, &file_name, &name, &value)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn env_value_delete(
-    file_name: String,
+pub async fn env_value_delete(file_name: String, name: String, ctx: Ctx<'_>) -> Result<(), String> {
+    with_workspace(&ctx, |root| {
+        workspace::env_value_delete(root, &file_name, &name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn secret_set(
+    env_name: String,
     name: String,
+    value: String,
     ctx: Ctx<'_>,
 ) -> Result<(), String> {
-    with_workspace(&ctx, |root| workspace::env_value_delete(root, &file_name, &name)).await
-}
-
-#[tauri::command]
-pub async fn secret_set(env_name: String, name: String, value: String, ctx: Ctx<'_>) -> Result<(), String> {
     with_workspace(&ctx, |root| {
         secrets::set(&root.to_string_lossy(), &env_name, &name, &value)
     })
@@ -333,7 +354,10 @@ pub async fn send_request(
         follow_redirects: settings.follow_redirects,
         proxy_url: settings.proxy_url.clone().filter(|s| !s.trim().is_empty()),
         insecure_tls: settings.insecure_tls,
-        ca_cert_path: settings.ca_cert_path.clone().filter(|s| !s.trim().is_empty()),
+        ca_cert_path: settings
+            .ca_cert_path
+            .clone()
+            .filter(|s| !s.trim().is_empty()),
         max_redirects: settings.max_redirects.clamp(0, 50),
     };
 
@@ -344,7 +368,9 @@ pub async fn send_request(
     };
     let open_browser = move |url: &str| -> Result<(), String> {
         use tauri_plugin_opener::OpenerExt;
-        app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+        app.opener()
+            .open_url(url, None::<&str>)
+            .map_err(|e| e.to_string())
     };
 
     let mut transient = ctx.transient.lock().await.clone();
@@ -478,7 +504,10 @@ pub async fn run_folder(
         follow_redirects: settings.follow_redirects,
         proxy_url: settings.proxy_url.clone().filter(|s| !s.trim().is_empty()),
         insecure_tls: settings.insecure_tls,
-        ca_cert_path: settings.ca_cert_path.clone().filter(|s| !s.trim().is_empty()),
+        ca_cert_path: settings
+            .ca_cert_path
+            .clone()
+            .filter(|s| !s.trim().is_empty()),
         max_redirects: settings.max_redirects.clamp(0, 50),
     };
 
@@ -500,12 +529,12 @@ pub async fn run_folder(
             use tauri_plugin_opener::OpenerExt;
             let app3 = app.clone();
             std::sync::Arc::new(move |url: &str| -> Result<(), String> {
-                app3.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+                app3.opener()
+                    .open_url(url, None::<&str>)
+                    .map_err(|e| e.to_string())
             })
         },
-        cookie_jar: std::sync::Arc::new(std::sync::Mutex::new(
-            crate::cookies::CookieJar::new(),
-        )),
+        cookie_jar: std::sync::Arc::new(std::sync::Mutex::new(crate::cookies::CookieJar::new())),
         send_cookies: settings.send_cookies,
         store_cookies: settings.store_cookies,
     };
@@ -520,8 +549,7 @@ pub async fn run_folder(
             let _ = app2.emit("runner://update", event);
         };
         let _summary =
-            crate::runner::run_folder(&run_env, &path_for_run, &options, &emit, &cancel, rid)
-                .await;
+            crate::runner::run_folder(&run_env, &path_for_run, &options, &emit, &cancel, rid).await;
     });
     Ok(run_id.clone())
 }
@@ -539,7 +567,11 @@ pub async fn run_cancel(run_id: String, ctx: Ctx<'_>) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn cookie_list(ctx: Ctx<'_>) -> Result<Vec<crate::model::CookieDto>, String> {
-    Ok(ctx.cookie_jar.lock().unwrap_or_else(|e| e.into_inner()).list())
+    Ok(ctx
+        .cookie_jar
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .list())
 }
 
 #[tauri::command]
@@ -553,7 +585,10 @@ pub async fn cookie_delete(domain: String, name: String, ctx: Ctx<'_>) -> Result
 
 #[tauri::command]
 pub async fn cookie_clear(ctx: Ctx<'_>) -> Result<(), String> {
-    ctx.cookie_jar.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    ctx.cookie_jar
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
     Ok(())
 }
 
@@ -573,7 +608,10 @@ pub async fn import_postman(
 
 #[tauri::command]
 pub async fn export_openapi(folder: String, ctx: Ctx<'_>) -> Result<String, String> {
-    with_workspace(&ctx, |root| crate::export_openapi::export_openapi(root, &folder)).await
+    with_workspace(&ctx, |root| {
+        crate::export_openapi::export_openapi(root, &folder)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -631,11 +669,11 @@ pub async fn generate_code(
 // ---------- history ----------
 
 #[tauri::command]
-pub async fn history_list(limit: Option<usize>, ctx: Ctx<'_>) -> Result<Vec<HistoryRecord>, String> {
-    with_workspace(&ctx, |root| {
-        Ok(history::list(root, limit.unwrap_or(100)))
-    })
-    .await
+pub async fn history_list(
+    limit: Option<usize>,
+    ctx: Ctx<'_>,
+) -> Result<Vec<HistoryRecord>, String> {
+    with_workspace(&ctx, |root| Ok(history::list(root, limit.unwrap_or(100)))).await
 }
 
 #[tauri::command]
@@ -659,7 +697,10 @@ pub async fn history_unpin(
     request_path: Option<String>,
     ctx: Ctx<'_>,
 ) -> Result<(), String> {
-    with_workspace(&ctx, |root| history::unpin(root, &ts, request_path.as_deref())).await
+    with_workspace(&ctx, |root| {
+        history::unpin(root, &ts, request_path.as_deref())
+    })
+    .await
 }
 
 // ---------- git ----------
@@ -690,7 +731,10 @@ pub async fn git_commit(message: String, ctx: Ctx<'_>) -> Result<String, String>
 }
 
 #[tauri::command]
-pub async fn git_log(limit: Option<usize>, ctx: Ctx<'_>) -> Result<Vec<gitutil::GitCommitDto>, String> {
+pub async fn git_log(
+    limit: Option<usize>,
+    ctx: Ctx<'_>,
+) -> Result<Vec<gitutil::GitCommitDto>, String> {
     with_workspace(&ctx, |root| gitutil::log(root, limit.unwrap_or(20))).await
 }
 
@@ -795,7 +839,11 @@ pub async fn fetch_url(url: String) -> Result<String, String> {
         .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
-    let response = client.get(&url).send().await.map_err(|e| format!("fetch failed: {e}"))?;
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("fetch failed: {e}"))?;
     if !response.status().is_success() {
         return Err(format!("fetch failed: HTTP {}", response.status()));
     }
@@ -825,7 +873,10 @@ pub async fn import_zip(
     if bytes.len() > 40 * 1024 * 1024 {
         return Err("zip is larger than 40 MB".into());
     }
-    with_workspace(&ctx, |root| crate::import_source::import_zip(&bytes, root, &folder)).await
+    with_workspace(&ctx, |root| {
+        crate::import_source::import_zip(&bytes, root, &folder)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -834,7 +885,10 @@ pub async fn import_source(
     folder: String,
     ctx: Ctx<'_>,
 ) -> Result<crate::model::OpenApiResultDto, String> {
-    with_workspace(&ctx, |root| crate::import_source::import_text(&text, root, &folder)).await
+    with_workspace(&ctx, |root| {
+        crate::import_source::import_text(&text, root, &folder)
+    })
+    .await
 }
 
 /// Clones a git repository as a sibling of the open workspace (or into the
@@ -925,7 +979,11 @@ pub struct OpenApiResultDto {
 }
 
 #[tauri::command]
-pub async fn export_curl(path: String, doc: Option<RequestDoc>, ctx: Ctx<'_>) -> Result<String, String> {
+pub async fn export_curl(
+    path: String,
+    doc: Option<RequestDoc>,
+    ctx: Ctx<'_>,
+) -> Result<String, String> {
     with_workspace(&ctx, |root| {
         let doc = match doc {
             Some(d) => d,
@@ -1045,7 +1103,11 @@ pub struct WsConnectArgs {
 }
 
 #[tauri::command]
-pub async fn ws_connect(app: tauri::AppHandle, args: WsConnectArgs, ctx: Ctx<'_>) -> Result<(), String> {
+pub async fn ws_connect(
+    app: tauri::AppHandle,
+    args: WsConnectArgs,
+    ctx: Ctx<'_>,
+) -> Result<(), String> {
     let headers = args
         .headers
         .into_iter()
@@ -1123,7 +1185,10 @@ pub struct GrpcCallArgs {
 }
 
 #[tauri::command]
-pub async fn grpc_call(args: GrpcCallArgs, ctx: Ctx<'_>) -> Result<crate::grpc::GrpcResult, String> {
+pub async fn grpc_call(
+    args: GrpcCallArgs,
+    ctx: Ctx<'_>,
+) -> Result<crate::grpc::GrpcResult, String> {
     let settings = ctx.settings.read().await.clone();
     let headers = args
         .headers
@@ -1166,7 +1231,11 @@ pub struct GrpcOpenArgs {
 }
 
 #[tauri::command]
-pub async fn grpc_open(app: tauri::AppHandle, args: GrpcOpenArgs, ctx: Ctx<'_>) -> Result<(), String> {
+pub async fn grpc_open(
+    app: tauri::AppHandle,
+    args: GrpcOpenArgs,
+    ctx: Ctx<'_>,
+) -> Result<(), String> {
     let settings = ctx.settings.read().await.clone();
     let headers = args
         .headers
@@ -1307,7 +1376,10 @@ pub async fn flow_reorder(
     before: bool,
     ctx: Ctx<'_>,
 ) -> Result<String, String> {
-    with_workspace(&ctx, |root| workspace::flow_reorder(root, &path, &target, before)).await
+    with_workspace(&ctx, |root| {
+        workspace::flow_reorder(root, &path, &target, before)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1321,7 +1393,11 @@ pub async fn flow_delete(file_name: String, ctx: Ctx<'_>) -> Result<(), String> 
 }
 
 #[tauri::command]
-pub async fn flow_import(path: String, folder: Option<String>, ctx: Ctx<'_>) -> Result<String, String> {
+pub async fn flow_import(
+    path: String,
+    folder: Option<String>,
+    ctx: Ctx<'_>,
+) -> Result<String, String> {
     if path.trim().is_empty() {
         return Err("no flow file selected".into());
     }

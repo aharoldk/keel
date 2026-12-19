@@ -126,7 +126,10 @@ mod tests {
         }
         let err = try_register_run(&runs, "run-5".into(), flag()).expect_err("cap reached");
         assert!(err.contains("Too many"), "{err}");
-        assert_eq!(runs.lock().unwrap_or_else(|e| e.into_inner()).len(), MAX_CONCURRENT_RUNS);
+        assert_eq!(
+            runs.lock().unwrap_or_else(|e| e.into_inner()).len(),
+            MAX_CONCURRENT_RUNS
+        );
     }
 
     #[test]
@@ -138,7 +141,10 @@ mod tests {
         assert!(try_register_run(&runs, "extra".into(), flag()).is_err());
         guards.pop().expect("one guard");
         let extra = try_register_run(&runs, "extra".into(), flag()).expect("slot freed");
-        assert_eq!(runs.lock().unwrap_or_else(|e| e.into_inner()).len(), MAX_CONCURRENT_RUNS);
+        assert_eq!(
+            runs.lock().unwrap_or_else(|e| e.into_inner()).len(),
+            MAX_CONCURRENT_RUNS
+        );
         drop(extra);
     }
 
@@ -158,4 +164,3 @@ mod tests {
         assert!(runs.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
     }
 }
-

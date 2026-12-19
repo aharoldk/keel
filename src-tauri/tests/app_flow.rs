@@ -122,7 +122,11 @@ async fn open_send_chain_commit() {
     chained.request.url = "{{baseUrl}}/me".into();
     chained.request.body = None;
     chained.scripts = None;
-    chained.tests = Some(vec![test_assertion("response.json.user", "toBe", "ada".into())]);
+    chained.tests = Some(vec![test_assertion(
+        "response.json.user",
+        "toBe",
+        "ada".into(),
+    )]);
 
     let chained_output = send(SendInput {
         doc: &chained,
@@ -148,7 +152,11 @@ async fn open_send_chain_commit() {
         iteration_vars: Default::default(),
     })
     .await;
-    assert!(chained_output.result.error.is_none(), "{:?}", chained_output.result.error);
+    assert!(
+        chained_output.result.error.is_none(),
+        "{:?}",
+        chained_output.result.error
+    );
     assert_eq!(chained_output.result.status, Some(200));
     assert!(chained_output.result.test_results.iter().all(|t| t.passed));
     keel_lib::history::append(&root, chained_output.history.as_ref().expect("record"))
@@ -159,7 +167,10 @@ async fn open_send_chain_commit() {
     assert_eq!(history.len(), 2);
     assert_eq!(history[0].url, "{{baseUrl}}/me");
     assert_eq!(history[1].url, "{{baseUrl}}/auth/login");
-    assert_eq!(history[1].request_path.as_deref(), Some(login_path.as_str()));
+    assert_eq!(
+        history[1].request_path.as_deref(),
+        Some(login_path.as_str())
+    );
 
     // 6. Commit through the git engine.
     keel_lib::gitutil::stage(&root, None).expect("stage");
@@ -200,9 +211,12 @@ async fn open_send_chain_commit() {
     .await;
     assert!(out2.result.secrets_used.contains(&"apiToken".to_string()));
     assert!(out2.result.error.is_none() || out2.result.error.is_some()); // URL invalid, but secret resolved
-    // The URL should contain the resolved secret (never leaked to history though).
+                                                                         // The URL should contain the resolved secret (never leaked to history though).
     if let Some(err) = &out2.result.error {
-        assert!(err.contains("invalid URL") || err.contains("relative"), "{err}");
+        assert!(
+            err.contains("invalid URL") || err.contains("relative"),
+            "{err}"
+        );
     }
 }
 
@@ -294,7 +308,11 @@ async fn prev_response_tags_chain_across_sends() {
         iteration_vars: Default::default(),
     })
     .await;
-    assert!(login_output.result.error.is_none(), "{:?}", login_output.result.error);
+    assert!(
+        login_output.result.error.is_none(),
+        "{:?}",
+        login_output.result.error
+    );
     let captured = login_output.captured.expect("captured response");
 
     let mut me = login.clone();
@@ -342,9 +360,17 @@ async fn prev_response_tags_chain_across_sends() {
         iteration_vars: Default::default(),
     })
     .await;
-    assert!(me_output.result.error.is_none(), "{:?}", me_output.result.error);
+    assert!(
+        me_output.result.error.is_none(),
+        "{:?}",
+        me_output.result.error
+    );
     assert_eq!(me_output.result.status, Some(200));
-    assert!(me_output.result.missing_variables.is_empty(), "{:?}", me_output.result.missing_variables);
+    assert!(
+        me_output.result.missing_variables.is_empty(),
+        "{:?}",
+        me_output.result.missing_variables
+    );
 }
 
 /// `#{…}` tags inside a JSON request body: the password below is filled from
@@ -390,7 +416,9 @@ async fn prev_response_tag_inside_json_body() {
         .await;
     wiremock::Mock::given(wiremock::matchers::method("POST"))
         .and(wiremock::matchers::path("/authenticate"))
-        .and(wiremock::matchers::body_string_contains("\"password\":\"pk-1\""))
+        .and(wiremock::matchers::body_string_contains(
+            "\"password\":\"pk-1\"",
+        ))
         .respond_with(
             wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})),
         )
@@ -434,7 +462,11 @@ async fn prev_response_tag_inside_json_body() {
         iteration_vars: Default::default(),
     })
     .await;
-    assert!(challenge_output.result.error.is_none(), "{:?}", challenge_output.result.error);
+    assert!(
+        challenge_output.result.error.is_none(),
+        "{:?}",
+        challenge_output.result.error
+    );
     let captured = challenge_output.captured.expect("captured response");
 
     // The body request only matches when `#{body.publicKey}` resolved to pk-1.
@@ -462,8 +494,16 @@ async fn prev_response_tag_inside_json_body() {
         iteration_vars: Default::default(),
     })
     .await;
-    assert!(auth_output.result.error.is_none(), "{:?}", auth_output.result.error);
-    assert_eq!(auth_output.result.status, Some(200), "body tag did not resolve");
+    assert!(
+        auth_output.result.error.is_none(),
+        "{:?}",
+        auth_output.result.error
+    );
+    assert_eq!(
+        auth_output.result.status,
+        Some(200),
+        "body tag did not resolve"
+    );
 }
 
 #[allow(unused)]

@@ -108,7 +108,11 @@ pub fn parse_proto(source: &str) -> Result<ProtoFile, String> {
             other => return Err(format!("unsupported proto token `{other}`")),
         }
     }
-    Ok(ProtoFile { package, services, messages })
+    Ok(ProtoFile {
+        package,
+        services,
+        messages,
+    })
 }
 
 fn parse_message(name: &str, body: &str) -> Result<ProtoMessage, String> {
@@ -157,7 +161,10 @@ fn parse_message(name: &str, body: &str) -> Result<ProtoMessage, String> {
             repeated,
         });
     }
-    Ok(ProtoMessage { name: name.to_string(), fields })
+    Ok(ProtoMessage {
+        name: name.to_string(),
+        fields,
+    })
 }
 
 fn parse_service(package: &str, name: &str, body: &str) -> Result<ProtoService, String> {
@@ -236,16 +243,26 @@ fn read_rpc_type(bytes: &[u8], i: &mut usize) -> Result<(String, bool), String> 
 }
 
 /// Encodes a JSON object as a protobuf binary message.
-pub fn encode_message(json: &Value, fields: &[ProtoField], messages: &[ProtoMessage]) -> Result<Vec<u8>, String> {
-    let obj = json.as_object().ok_or_else(|| "gRPC body must be a JSON object".to_string())?;
+pub fn encode_message(
+    json: &Value,
+    fields: &[ProtoField],
+    messages: &[ProtoMessage],
+) -> Result<Vec<u8>, String> {
+    let obj = json
+        .as_object()
+        .ok_or_else(|| "gRPC body must be a JSON object".to_string())?;
     let mut out = Vec::new();
     for field in fields {
-        let Some(value) = obj.get(&field.name) else { continue };
+        let Some(value) = obj.get(&field.name) else {
+            continue;
+        };
         if value.is_null() {
             continue;
         }
         if field.repeated {
-            let items = value.as_array().ok_or_else(|| format!("`{}` must be an array", field.name))?;
+            let items = value
+                .as_array()
+                .ok_or_else(|| format!("`{}` must be an array", field.name))?;
             for item in items {
                 write_field(&mut out, field, item, messages)?;
             }
@@ -256,7 +273,12 @@ pub fn encode_message(json: &Value, fields: &[ProtoField], messages: &[ProtoMess
     Ok(out)
 }
 
-fn write_field(out: &mut Vec<u8>, field: &ProtoField, value: &Value, messages: &[ProtoMessage]) -> Result<(), String> {
+fn write_field(
+    out: &mut Vec<u8>,
+    field: &ProtoField,
+    value: &Value,
+    messages: &[ProtoMessage],
+) -> Result<(), String> {
     let wire = wire_type(&field.type_name);
     write_key(out, field.number, wire);
     match field.type_name.as_str() {
@@ -274,7 +296,11 @@ fn write_field(out: &mut Vec<u8>, field: &ProtoField, value: &Value, messages: &
             write_varint(out, bytes.len() as u64);
             out.extend_from_slice(&bytes);
         }
-        "bool" => out.push(if value.as_bool().unwrap_or(false) { 1 } else { 0 }),
+        "bool" => out.push(if value.as_bool().unwrap_or(false) {
+            1
+        } else {
+            0
+        }),
         "int32" | "int64" | "uint32" | "uint64" => {
             write_varint(out, json_u64(value, &field.name)?);
         }
@@ -283,11 +309,16 @@ fn write_field(out: &mut Vec<u8>, field: &ProtoField, value: &Value, messages: &
             write_varint(out, ((n << 1) ^ (n >> 63)) as u64);
         }
         "float" => {
-            let n = value.as_f64().ok_or_else(|| format!("`{}` must be a number", field.name))? as f32;
+            let n = value
+                .as_f64()
+                .ok_or_else(|| format!("`{}` must be a number", field.name))?
+                as f32;
             out.extend_from_slice(&n.to_le_bytes());
         }
         "double" => {
-            let n = value.as_f64().ok_or_else(|| format!("`{}` must be a number", field.name))?;
+            let n = value
+                .as_f64()
+                .ok_or_else(|| format!("`{}` must be a number", field.name))?;
             out.extend_from_slice(&n.to_le_bytes());
         }
         _ => {
@@ -304,7 +335,11 @@ fn write_field(out: &mut Vec<u8>, field: &ProtoField, value: &Value, messages: &
 }
 
 /// Decodes a protobuf binary message into JSON using the same field list.
-pub fn decode_message(mut bytes: &[u8], fields: &[ProtoField], messages: &[ProtoMessage]) -> Result<Value, String> {
+pub fn decode_message(
+    mut bytes: &[u8],
+    fields: &[ProtoField],
+    messages: &[ProtoMessage],
+) -> Result<Value, String> {
     let by_number: BTreeMap<u32, &ProtoField> = fields.iter().map(|f| (f.number, f)).collect();
     let mut obj = serde_json::Map::new();
     while !bytes.is_empty() {
@@ -317,7 +352,9 @@ pub fn decode_message(mut bytes: &[u8], fields: &[ProtoField], messages: &[Proto
         };
         let value = read_value(&mut bytes, wire, field, messages)?;
         if field.repeated {
-            let entry = obj.entry(field.name.clone()).or_insert_with(|| Value::Array(Vec::new()));
+            let entry = obj
+                .entry(field.name.clone())
+                .or_insert_with(|| Value::Array(Vec::new()));
             if let Some(arr) = entry.as_array_mut() {
                 arr.push(value);
             }
@@ -328,12 +365,21 @@ pub fn decode_message(mut bytes: &[u8], fields: &[ProtoField], messages: &[Proto
     Ok(Value::Object(obj))
 }
 
-fn read_value(bytes: &mut &[u8], wire: u8, field: &ProtoField, messages: &[ProtoMessage]) -> Result<Value, String> {
+fn read_value(
+    bytes: &mut &[u8],
+    wire: u8,
+    field: &ProtoField,
+    messages: &[ProtoMessage],
+) -> Result<Value, String> {
     match field.type_name.as_str() {
-        "string" => Ok(Value::String(String::from_utf8_lossy(&read_len(bytes)?).into_owned())),
+        "string" => Ok(Value::String(
+            String::from_utf8_lossy(&read_len(bytes)?).into_owned(),
+        )),
         "bytes" => {
             use base64::Engine as _;
-            Ok(Value::String(base64::engine::general_purpose::STANDARD.encode(read_len(bytes)?)))
+            Ok(Value::String(
+                base64::engine::general_purpose::STANDARD.encode(read_len(bytes)?),
+            ))
         }
         "bool" => Ok(Value::Bool(read_varint(bytes)? != 0)),
         "int32" | "int64" | "uint32" | "uint64" => Ok(json_from_u64(read_varint(bytes)?)),
@@ -488,7 +534,9 @@ fn target(url: &str) -> Result<(String, u16, String, bool), String> {
         .host_str()
         .ok_or_else(|| "gRPC url has no host".to_string())?
         .to_string();
-    let port = parsed.port_or_known_default().unwrap_or(if secure { 443 } else { 80 });
+    let port = parsed
+        .port_or_known_default()
+        .unwrap_or(if secure { 443 } else { 80 });
     let path = {
         let mut p = parsed.path().to_string();
         if p.is_empty() {
@@ -515,7 +563,11 @@ fn full_uri(call: &GrpcCall) -> Result<String, String> {
     let (host, port, base_path, secure) = target(&call.url)?;
     let path = join_url(&base_path, &grpc_path(&call.service, &call.method));
     let scheme = if secure { "https" } else { "http" };
-    Ok(format!("{scheme}://{}{}", authority(&host, port, secure), path))
+    Ok(format!(
+        "{scheme}://{}{}",
+        authority(&host, port, secure),
+        path
+    ))
 }
 
 fn build_client(call: &GrpcCall) -> Result<GrpcClient, String> {
@@ -594,7 +646,11 @@ fn build_client(call: &GrpcCall) -> Result<GrpcClient, String> {
 }
 
 pub(crate) fn grpc_path(service: &str, method: &str) -> String {
-    format!("/{}/{}", service.trim_matches('/'), method.trim_matches('/'))
+    format!(
+        "/{}/{}",
+        service.trim_matches('/'),
+        method.trim_matches('/')
+    )
 }
 
 fn request_frame(call: &GrpcCall) -> Result<bytes::Bytes, String> {
@@ -606,7 +662,10 @@ fn request_frame(call: &GrpcCall) -> Result<bytes::Bytes, String> {
     Ok(bytes::Bytes::from(frame))
 }
 
-fn build_request(call: &GrpcCall, frame: bytes::Bytes) -> Result<http::Request<http_body_util::Full<bytes::Bytes>>, String> {
+fn build_request(
+    call: &GrpcCall,
+    frame: bytes::Bytes,
+) -> Result<http::Request<http_body_util::Full<bytes::Bytes>>, String> {
     let mut b = http::Request::builder()
         .method(http::Method::POST)
         .uri(full_uri(call)?)
@@ -622,7 +681,8 @@ fn build_request(call: &GrpcCall, frame: bytes::Bytes) -> Result<http::Request<h
         }
         b = b.header(name.as_str(), value.as_str());
     }
-    b.body(http_body_util::Full::new(frame)).map_err(|e| e.to_string())
+    b.body(http_body_util::Full::new(frame))
+        .map_err(|e| e.to_string())
 }
 
 /// Unary exchange: send one frame, collect the whole response and trailers.
@@ -715,12 +775,19 @@ impl GrpcHub {
 /// out. Emits `message` per decoded frame, then `trailers` and `end`.
 /// When `cancel_rx` fires, the read loop stops without emitting further
 /// events (the hub already removed the session).
-pub async fn run_stream<F>(call: &GrpcCall, session_id: &str, mut cancel_rx: Option<&mut mpsc::UnboundedReceiver<()>>, emit: F)
-where
+pub async fn run_stream<F>(
+    call: &GrpcCall,
+    session_id: &str,
+    mut cancel_rx: Option<&mut mpsc::UnboundedReceiver<()>>,
+    emit: F,
+) where
     F: Fn(GrpcEvent) + Send + Sync,
 {
     let sid = session_id.to_string();
-    let emit_event = |kind: &str, body_text: Option<String>, grpc_status: Option<i32>, grpc_message: Option<String>| {
+    let emit_event = |kind: &str,
+                      body_text: Option<String>,
+                      grpc_status: Option<i32>,
+                      grpc_message: Option<String>| {
         emit(GrpcEvent {
             session_id: sid.clone(),
             kind: kind.into(),
@@ -813,7 +880,12 @@ where
         Ok(())
     };
     match timeout(Duration::from_secs(secs), stream).await {
-        Err(_) => emit_event("error", Some(format!("gRPC call timed out after {secs}s")), None, None),
+        Err(_) => emit_event(
+            "error",
+            Some(format!("gRPC call timed out after {secs}s")),
+            None,
+            None,
+        ),
         Ok(Err(e)) => {
             if e != "cancelled" {
                 emit_event("error", Some(e), None, None);
@@ -863,7 +935,11 @@ fn header_value_opt(headers: &[(String, String)], name: &str) -> Option<String> 
 
 // ---------- shared helpers ----------
 
-fn decode_frame(bytes: &[u8], fields: &[ProtoField], messages: &[ProtoMessage]) -> Result<Value, String> {
+fn decode_frame(
+    bytes: &[u8],
+    fields: &[ProtoField],
+    messages: &[ProtoMessage],
+) -> Result<Value, String> {
     if bytes.is_empty() {
         return Ok(Value::Object(serde_json::Map::new()));
     }

@@ -53,11 +53,7 @@ fn path_bounds(url: &str) -> (usize, usize) {
 
 fn is_param_segment(seg: &str) -> Option<&str> {
     let name = seg.strip_prefix(':')?;
-    if !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_')
-    {
+    if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         Some(name)
     } else {
         None

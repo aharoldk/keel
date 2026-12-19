@@ -205,7 +205,12 @@ pub fn prev_ref_paths(prev: &crate::model::PrevResponse) -> Vec<String> {
     out
 }
 
-fn collect_json_paths(value: &serde_json::Value, prefix: &str, out: &mut Vec<String>, depth: usize) {
+fn collect_json_paths(
+    value: &serde_json::Value,
+    prefix: &str,
+    out: &mut Vec<String>,
+    depth: usize,
+) {
     if depth > 6 || out.len() >= 80 {
         return;
     }
@@ -415,22 +420,34 @@ mod tests {
         assert_eq!(t, "Bearer tok-1");
         assert_eq!(apply_prev_refs("#{body.id}", Some(&prev)), "7");
         assert_eq!(apply_prev_refs("#{body.ok}", Some(&prev)), "true");
-        assert_eq!(apply_prev_refs("#{body}", Some(&prev)), r#"{"accessToken":"tok-1","id":7,"ok":true}"#);
+        assert_eq!(
+            apply_prev_refs("#{body}", Some(&prev)),
+            r#"{"accessToken":"tok-1","id":7,"ok":true}"#
+        );
     }
 
     #[test]
     fn prev_nested_path_with_arrays() {
         let prev = prev_with(r#"{"data":{"items":[{"id":7}]}}"#);
         assert_eq!(apply_prev_refs("#{body.data.items.0.id}", Some(&prev)), "7");
-        assert_eq!(apply_prev_refs("#{body.data.missing}", Some(&prev)), "#{body.data.missing}");
+        assert_eq!(
+            apply_prev_refs("#{body.data.missing}", Some(&prev)),
+            "#{body.data.missing}"
+        );
     }
 
     #[test]
     fn prev_headers_and_status() {
         let prev = prev_with("{}");
-        assert_eq!(apply_prev_refs("#{header.Content-Type}", Some(&prev)), "application/json");
+        assert_eq!(
+            apply_prev_refs("#{header.Content-Type}", Some(&prev)),
+            "application/json"
+        );
         assert_eq!(apply_prev_refs("#{header.x-trace}", Some(&prev)), "t1");
-        assert_eq!(apply_prev_refs("#{header.Nope}", Some(&prev)), "#{header.Nope}");
+        assert_eq!(
+            apply_prev_refs("#{header.Nope}", Some(&prev)),
+            "#{header.Nope}"
+        );
         assert_eq!(apply_prev_refs("#{status}", Some(&prev)), "200");
     }
 

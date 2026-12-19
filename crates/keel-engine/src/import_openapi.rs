@@ -21,7 +21,11 @@ pub struct OpenApiImport {
     pub warnings: Vec<String>,
 }
 
-pub fn import_openapi(source: &Path, root: &Path, target_folder: &str) -> Result<OpenApiImport, String> {
+pub fn import_openapi(
+    source: &Path,
+    root: &Path,
+    target_folder: &str,
+) -> Result<OpenApiImport, String> {
     let text = std::fs::read_to_string(source).map_err(|e| format!("read file: {e}"))?;
     let doc: Value = crate::model::yaml_to(&text).map_err(|e| format!("parse OpenAPI: {e}"))?;
 
@@ -111,7 +115,10 @@ pub fn import_openapi(source: &Path, root: &Path, target_folder: &str) -> Result
                 schema_version: SCHEMA_VERSION.into(),
                 name,
                 kind: "request".into(),
-                description: op.get("description").and_then(|d| d.as_str()).map(String::from),
+                description: op
+                    .get("description")
+                    .and_then(|d| d.as_str())
+                    .map(String::from),
                 protocol: None,
                 graphql: None,
                 websocket: None,
@@ -120,7 +127,11 @@ pub fn import_openapi(source: &Path, root: &Path, target_folder: &str) -> Result
                     method: method_enum,
                     url,
                     params: if query.is_empty() { None } else { Some(query) },
-                    headers: if headers.is_empty() { None } else { Some(headers) },
+                    headers: if headers.is_empty() {
+                        None
+                    } else {
+                        Some(headers)
+                    },
                     path_params: None,
                     body,
                 },
@@ -164,7 +175,13 @@ fn method_to_enum(method: &str) -> Option<HttpMethod> {
 
 fn sanitize_segment(seg: &str) -> String {
     seg.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect()
 }
 
@@ -241,8 +258,10 @@ fn build_body(
         return Some(Body {
             body_type: BodyType::Json,
             content: Some(
-                serde_json::to_string_pretty(&sample.unwrap_or_else(|| Value::Object(serde_json::Map::new())))
-                    .unwrap_or_else(|_| "{}".into()),
+                serde_json::to_string_pretty(
+                    &sample.unwrap_or_else(|| Value::Object(serde_json::Map::new())),
+                )
+                .unwrap_or_else(|_| "{}".into()),
             ),
             ..Body::default()
         });
@@ -289,7 +308,10 @@ fn detect_security(op: &serde_json::Map<String, Value>, doc: &Value) -> Option<A
             _ => None,
         },
         "apiKey" => {
-            let key_name = def.get("name").and_then(|n| n.as_str()).unwrap_or("X-Api-Key");
+            let key_name = def
+                .get("name")
+                .and_then(|n| n.as_str())
+                .unwrap_or("X-Api-Key");
             let location = def.get("in").and_then(|i| i.as_str()).unwrap_or("header");
             Some(Auth {
                 auth_type: AuthType::Apikey,
@@ -303,10 +325,14 @@ fn detect_security(op: &serde_json::Map<String, Value>, doc: &Value) -> Option<A
     }
 }
 
-
 /// Generates a sample value from a JSON schema. `$ref`s are resolved against
 /// the document root with a depth limit.
-fn sample_from_schema(schema: &Value, doc: &Value, depth: usize, warnings: &mut Vec<String>) -> Value {
+fn sample_from_schema(
+    schema: &Value,
+    doc: &Value,
+    depth: usize,
+    warnings: &mut Vec<String>,
+) -> Value {
     if depth > 8 {
         warnings.push("stopped deep schema recursion".into());
         return Value::Null;
@@ -348,7 +374,10 @@ fn sample_from_schema(schema: &Value, doc: &Value, depth: usize, warnings: &mut 
             }
         }
         Some("integer") | Some("number") => {
-            let min = schema.get("minimum").and_then(|m| m.as_f64()).unwrap_or(0.0);
+            let min = schema
+                .get("minimum")
+                .and_then(|m| m.as_f64())
+                .unwrap_or(0.0);
             if schema.get("type").and_then(|t| t.as_str()) == Some("integer") {
                 Value::Number(serde_json::Number::from(min as i64))
             } else {
@@ -518,10 +547,9 @@ paths:
         assert_eq!(pets[0].name, "pets");
         assert_eq!(pets[0].children.as_ref().map(|c| c.len()), Some(3));
 
-        let create = std::fs::read_to_string(
-            root.join("imported").join("pets").join("create-pet.yaml"),
-        )
-        .expect("create file");
+        let create =
+            std::fs::read_to_string(root.join("imported").join("pets").join("create-pet.yaml"))
+                .expect("create file");
         let doc: RequestDoc = yaml_to(&create).expect("parse");
         assert_eq!(doc.request.method, HttpMethod::POST);
         assert_eq!(doc.request.url, "{{baseUrl}}/pets");
@@ -533,17 +561,16 @@ paths:
         assert_eq!(auth.auth_type, AuthType::Bearer);
         assert_eq!(auth.token.as_deref(), Some("{{accessToken}}"));
 
-        let list = std::fs::read_to_string(
-            root.join("imported").join("pets").join("list-pets.yaml"),
-        )
-        .expect("list file");
+        let list =
+            std::fs::read_to_string(root.join("imported").join("pets").join("list-pets.yaml"))
+                .expect("list file");
         let list_doc: RequestDoc = yaml_to(&list).expect("parse");
         let params = list_doc.request.params.expect("params");
         assert_eq!(params[0].name, "limit");
         assert_eq!(params[0].value, "20");
 
-        let env = std::fs::read_to_string(root.join("environments").join("imported.yaml"))
-            .expect("env");
+        let env =
+            std::fs::read_to_string(root.join("environments").join("imported.yaml")).expect("env");
         assert!(env.contains("https://petstore.example.com/v1"));
     }
 }

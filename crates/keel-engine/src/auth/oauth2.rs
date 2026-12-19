@@ -68,7 +68,10 @@ impl Oauth2Config {
             OAuth2GrantType::Password => "password",
             OAuth2GrantType::AuthorizationCode => "authorizationCode",
         };
-        let access_token_url = a.access_token_url.clone().filter(|s| !s.trim().is_empty())?;
+        let access_token_url = a
+            .access_token_url
+            .clone()
+            .filter(|s| !s.trim().is_empty())?;
         let authorization_url = a.authorization_url.clone().filter(|s| !s.trim().is_empty());
         let callback_url = a.callback_url.clone().filter(|s| !s.trim().is_empty());
         if grant_type == "authorizationCode" {
@@ -142,8 +145,7 @@ pub async fn get_token(
     // Expired token that carries a refresh token → refresh grant.
     if let Some(refresh_token) = cached.as_ref().and_then(|t| t.refresh_token.clone()) {
         let form = refresh_form(cfg, &refresh_token);
-        let tok =
-            request_token(cfg, &form, auth_header_for(cfg)).await?;
+        let tok = request_token(cfg, &form, auth_header_for(cfg)).await?;
         let tok = merge_refresh(tok, Some(refresh_token));
         cache_lock(cache).insert(key.clone(), tok.clone());
         return Ok(tok);
@@ -231,7 +233,11 @@ fn auth_header_for(cfg: &Oauth2Config) -> Option<(String, String)> {
     if cfg.credentials_placement != "basicAuthHeader" {
         return None;
     }
-    let raw = format!("{}:{}", cfg.client_id, cfg.client_secret.clone().unwrap_or_default());
+    let raw = format!(
+        "{}:{}",
+        cfg.client_id,
+        cfg.client_secret.clone().unwrap_or_default()
+    );
     Some((
         "Authorization".to_string(),
         format!(
@@ -363,10 +369,14 @@ fn parse_token_json(text: &str) -> Result<CachedToken, String> {
 
 fn parse_expires_in(value: Option<&serde_json::Value>) -> Option<u64> {
     match value? {
-        serde_json::Value::Number(n) => n.as_u64().or_else(|| n.as_f64().map(|f| f.max(0.0) as u64)),
-        serde_json::Value::String(s) => {
-            s.trim().parse::<u64>().ok().or_else(|| s.trim().parse::<f64>().ok().map(|f| f.max(0.0) as u64))
+        serde_json::Value::Number(n) => {
+            n.as_u64().or_else(|| n.as_f64().map(|f| f.max(0.0) as u64))
         }
+        serde_json::Value::String(s) => s
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .or_else(|| s.trim().parse::<f64>().ok().map(|f| f.max(0.0) as u64)),
         _ => None,
     }
 }
@@ -389,10 +399,7 @@ async fn auth_code_flow(
     let verifier = if cfg.pkce {
         let mut bytes = [0u8; 64];
         rand::rng().fill(&mut bytes);
-        Some(
-            base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .encode(bytes),
-        )
+        Some(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
     } else {
         None
     };
@@ -405,8 +412,7 @@ async fn auth_code_flow(
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
     // Bind the loopback listener on the callback URL's port (port 0 = OS picks).
-    let mut cb =
-        reqwest::Url::parse(callback).map_err(|e| format!("invalid callbackUrl: {e}"))?;
+    let mut cb = reqwest::Url::parse(callback).map_err(|e| format!("invalid callbackUrl: {e}"))?;
     let port = cb
         .port()
         .ok_or("callbackUrl must include a port, e.g. http://localhost:53682/cb")?;
@@ -473,11 +479,7 @@ async fn wait_for_callback(
         }
         let accepted = match tokio::time::timeout(remaining, listener.accept()).await {
             Ok(r) => r.map_err(|e| format!("OAuth2 callback listen error: {e}"))?,
-            Err(_) => {
-                return Err(
-                    "timed out waiting for the OAuth2 authorization callback".into(),
-                )
-            }
+            Err(_) => return Err("timed out waiting for the OAuth2 authorization callback".into()),
         };
         let (mut stream, _) = accepted;
         // Read the request head (up to the blank line, capped at 64 KiB).
@@ -584,9 +586,7 @@ mod tests {
     }
 
     fn form_of(body: &[u8]) -> HashMap<String, String> {
-        url::form_urlencoded::parse(body)
-            .into_owned()
-            .collect()
+        url::form_urlencoded::parse(body).into_owned().collect()
     }
 
     fn refuse_browser(_url: &str) -> Result<(), String> {
@@ -650,23 +650,33 @@ mod tests {
         let cache = Oauth2Cache::default();
 
         // First call fetches; password grant body + scope present.
-        let tok1 = get_token(&cfg, &cache, &refuse_browser).await.expect("token");
+        let tok1 = get_token(&cfg, &cache, &refuse_browser)
+            .await
+            .expect("token");
         assert_eq!(tok1.access_token, "tok1");
         assert_eq!(tok1.refresh_token.as_deref(), Some("r1"));
         let received = server.received_requests().await.unwrap();
         let form = form_of(&received[0].body);
         assert_eq!(form.get("grant_type").map(String::as_str), Some("password"));
         assert_eq!(form.get("client_id").map(String::as_str), Some("cid"));
-        assert_eq!(form.get("client_secret").map(String::as_str), Some("s3cret"));
+        assert_eq!(
+            form.get("client_secret").map(String::as_str),
+            Some("s3cret")
+        );
         assert_eq!(form.get("username").map(String::as_str), Some("u1"));
         assert_eq!(form.get("scope").map(String::as_str), Some("read write"));
         assert_eq!(
-            received[0].headers.get("accept").and_then(|v| v.to_str().ok()),
+            received[0]
+                .headers
+                .get("accept")
+                .and_then(|v| v.to_str().ok()),
             Some("application/json")
         );
 
         // Second call is served from the cache (mock expects exactly 1 hit).
-        let tok2 = get_token(&cfg, &cache, &refuse_browser).await.expect("cached");
+        let tok2 = get_token(&cfg, &cache, &refuse_browser)
+            .await
+            .expect("cached");
         assert_eq!(tok2, tok1);
     }
 
@@ -723,9 +733,7 @@ mod tests {
         let mut cfg = base_cfg(format!("{}/token", server.uri()));
         cfg.credentials_placement = "basicAuthHeader".into();
         let cache = Oauth2Cache::default();
-        let tok = get_token(&cfg, &cache, &|_| Ok(()))
-            .await
-            .expect("token");
+        let tok = get_token(&cfg, &cache, &|_| Ok(())).await.expect("token");
         assert_eq!(tok.access_token, "tok3");
         let received = server.received_requests().await.unwrap();
         let expected = format!(
@@ -733,11 +741,17 @@ mod tests {
             base64::engine::general_purpose::STANDARD.encode("cid:s3cret")
         );
         assert_eq!(
-            received[0].headers.get("authorization").and_then(|v| v.to_str().ok()),
+            received[0]
+                .headers
+                .get("authorization")
+                .and_then(|v| v.to_str().ok()),
             Some(expected.as_str())
         );
         let form = form_of(&received[0].body);
-        assert!(!form.contains_key("client_secret"), "secret must not be in body");
+        assert!(
+            !form.contains_key("client_secret"),
+            "secret must not be in body"
+        );
     }
 
     #[tokio::test]
@@ -758,7 +772,10 @@ mod tests {
             .expect_err("must fail");
         assert!(err.contains("400"), "{err}");
         assert!(err.contains("invalid_client"), "{err}");
-        assert!(cache.0.lock().unwrap().is_empty(), "nothing cached on error");
+        assert!(
+            cache.0.lock().unwrap().is_empty(),
+            "nothing cached on error"
+        );
     }
 
     #[tokio::test]
@@ -786,8 +803,7 @@ mod tests {
         let opener = move |url: &str| -> Result<(), String> {
             seen2.lock().unwrap().push_str(url);
             let parsed = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
-            let q: HashMap<String, String> =
-                parsed.query_pairs().into_owned().collect();
+            let q: HashMap<String, String> = parsed.query_pairs().into_owned().collect();
             let state = q.get("state").cloned().ok_or("no state")?;
             let redirect = q.get("redirect_uri").cloned().ok_or("no redirect")?;
             // Deliver the code like a browser would (bad state first).
@@ -814,7 +830,11 @@ mod tests {
         let parsed = reqwest::Url::parse(&auth).expect("url");
         let q: HashMap<String, String> = parsed.query_pairs().into_owned().collect();
         let verifier_hint = q.get("code_challenge").expect("challenge");
-        assert_eq!(verifier_hint.len(), 43, "S256 challenge is 43 chars unpadded");
+        assert_eq!(
+            verifier_hint.len(),
+            43,
+            "S256 challenge is 43 chars unpadded"
+        );
 
         let received = server.received_requests().await.unwrap();
         let token_req = received
@@ -829,7 +849,11 @@ mod tests {
         assert_eq!(form.get("code").map(String::as_str), Some("good-code"));
         assert_eq!(
             form.get("redirect_uri").map(String::as_str),
-            Some(q.get("redirect_uri").expect("redirect_uri in auth url").as_str())
+            Some(
+                q.get("redirect_uri")
+                    .expect("redirect_uri in auth url")
+                    .as_str()
+            )
         );
         let verifier = form.get("code_verifier").expect("code_verifier");
         assert!(verifier.len() >= 43, "verifier length: {}", verifier.len());

@@ -18,7 +18,7 @@ use crate::engine::send::{self, SendInput};
 use crate::engine::variables::SecretSource;
 use crate::inherit::{self, Inherited};
 use crate::model::{
-    EnvDoc, KV, RequestDoc, RunOptions, RunnerEvent, RunnerItemDto, RunnerSummaryDto, Scripts,
+    EnvDoc, RequestDoc, RunOptions, RunnerEvent, RunnerItemDto, RunnerSummaryDto, Scripts, KV,
 };
 use crate::{history, workspace};
 
@@ -52,7 +52,6 @@ pub struct RunEnv {
     pub send_cookies: bool,
     pub store_cookies: bool,
 }
-
 
 /// Merges the inheritance chain into a copy of `doc` so a single
 /// `engine::send` call behaves as if collection/folder scripts, headers,
@@ -310,156 +309,168 @@ pub async fn run_folder(
         let iteration_vars = crate::datafile::without_secrets(row, &secret_names);
         let mut index = 0usize;
         while index < n {
-        if cancel.load(Ordering::Relaxed) {
-            stopped = true;
-            break;
-        }
-        let slot = pass * n + index;
-        let (rel, doc, chain) = &items[index];
-        emit(item_event(
-            &run_id,
-            status_item(rel, &doc.name, doc.request.method.as_str(), "running", iteration, None),
-        ));
-
-        let merged = merge_send_doc(doc, chain);
-        let input = SendInput {
-            doc: &merged,
-            env_label: env_label.clone(),
-            env: env_doc.as_ref(),
-            collection: collection.as_ref(),
-            workspace_doc: Some(&workspace_doc),
-            transient: &mut transient,
-            prev: prev.as_ref(),
-            http: env.http.clone(),
-            secret_source: &*secret_source,
-            request_path: Some(rel.clone()),
-            collection_vars: collection
-                .as_ref()
-                .and_then(|c| c.variables.clone())
-                .unwrap_or_default(),
-            folder_vars: chain.merged_variables(),
-            env_values: env_values.clone(),
-            env_file: env.env_file_name.clone(),
-            workspace_root: Some(env.root.clone()),
-            iteration_vars: iteration_vars.clone(),
-            oauth_cache: &env.oauth_cache,
-            open_browser: &*env.open_browser,
-            cookie_jar: Some(&env.cookie_jar),
-            send_cookies: env.send_cookies,
-            store_cookies: env.store_cookies,
-        };
-        let output = send::send(input).await;
-        if let Some(captured) = output.captured {
-            prev = Some(captured);
-        }
-        if let Some(record) = &output.history {
-            let _ = history::append(&env.root, record);
-        }
-        let res = &output.result;
-
-        // Runner directives (v0 DSL bridge until the JS runtime lands).
-        let next = transient.remove(KEY_NEXT_REQUEST);
-        let skip_flag = transient.remove(KEY_SKIP_REQUEST).is_some();
-
-        let tests_total = res.test_results.len();
-        let tests_passed = res.test_results.iter().filter(|t| t.passed).count();
-        let status: &'static str = if res.error.is_some() {
-            "error"
-        } else if skip_flag {
-            "skipped"
-        } else if tests_passed == tests_total && res.status.map(|s| s < 400).unwrap_or(false) {
-            "passed"
-        } else {
-            "failed"
-        };
-        statuses[slot] = Some((
-            RunnerItemDto {
-                path: rel.clone(),
-                name: doc.name.clone(),
-                method: doc.request.method.as_str().to_string(),
-                status: status.to_string(),
-                status_code: res.status,
-                time_ms: res.time_ms,
-                size_bytes: res.size_bytes,
-                tests_total,
-                tests_passed,
-                iteration,
-                error: res.error.clone(),
-            },
-            status,
-        ));
-        emit(item_event(
-            &run_id,
-            statuses[slot].as_ref().expect("just set").0.clone(),
-        ));
-
-        if opts.stop_on_failure && (status == "failed" || status == "error") {
-            stopped = true;
-            break; // the trailing pass marks the rest skipped
-        }
-
-        if let Some(target_name) = next {
-            if halted_by_next_request(Some(&target_name)) {
-                break; // keel.setNextRequest(null) → stop; rest skipped
-            }
-            jumps += 1;
-            if jumps > MAX_JUMPS {
-                // A script looped the runner; report and stop.
-                if index + 1 < n && statuses[pass * n + index + 1].is_none() {
-                    let (rel_j, doc_j, _) = &items[index + 1];
-                    let mut item = status_item(
-                        rel_j,
-                        &doc_j.name,
-                        doc_j.request.method.as_str(),
-                        "error",
-                        iteration,
-                        None,
-                    );
-                    item.error = Some("too many nextRequest jumps (possible script loop)".into());
-                    statuses[pass * n + index + 1] = Some((item, "error"));
-                    emit(item_event(
-                        &run_id,
-                        statuses[pass * n + index + 1].as_ref().expect("g").0.clone(),
-                    ));
-                }
+            if cancel.load(Ordering::Relaxed) {
                 stopped = true;
                 break;
             }
-            match apply_next_request(&names, index, Some(target_name)) {
-                Some(t) => {
-                    for (j, (rel_j, doc_j, _)) in
-                        items.iter().enumerate().take(t).skip(index + 1)
-                    {
-                        let sj = pass * n + j;
-                        if statuses[sj].is_none() {
-                            statuses[sj] = Some((
-                                status_item(
-                                    rel_j,
-                                    &doc_j.name,
-                                    doc_j.request.method.as_str(),
-                                    "skipped",
-                                    iteration,
-                                    None,
-                                ),
-                                "skipped",
-                            ));
-                            emit(item_event(
-                                &run_id,
-                                statuses[sj].as_ref().expect("s").0.clone(),
-                            ));
-                        }
-                    }
-                    index = t;
-                }
-                None => index += 1,
+            let slot = pass * n + index;
+            let (rel, doc, chain) = &items[index];
+            emit(item_event(
+                &run_id,
+                status_item(
+                    rel,
+                    &doc.name,
+                    doc.request.method.as_str(),
+                    "running",
+                    iteration,
+                    None,
+                ),
+            ));
+
+            let merged = merge_send_doc(doc, chain);
+            let input = SendInput {
+                doc: &merged,
+                env_label: env_label.clone(),
+                env: env_doc.as_ref(),
+                collection: collection.as_ref(),
+                workspace_doc: Some(&workspace_doc),
+                transient: &mut transient,
+                prev: prev.as_ref(),
+                http: env.http.clone(),
+                secret_source: &*secret_source,
+                request_path: Some(rel.clone()),
+                collection_vars: collection
+                    .as_ref()
+                    .and_then(|c| c.variables.clone())
+                    .unwrap_or_default(),
+                folder_vars: chain.merged_variables(),
+                env_values: env_values.clone(),
+                env_file: env.env_file_name.clone(),
+                workspace_root: Some(env.root.clone()),
+                iteration_vars: iteration_vars.clone(),
+                oauth_cache: &env.oauth_cache,
+                open_browser: &*env.open_browser,
+                cookie_jar: Some(&env.cookie_jar),
+                send_cookies: env.send_cookies,
+                store_cookies: env.store_cookies,
+            };
+            let output = send::send(input).await;
+            if let Some(captured) = output.captured {
+                prev = Some(captured);
             }
-        } else {
-            index += 1;
-        }
-        let more = index < n || pass + 1 < passes;
-        if more && opts.delay_ms > 0 && !cancel.load(Ordering::Relaxed) && !stopped {
-            tokio::time::sleep(Duration::from_millis(opts.delay_ms)).await;
-        }
+            if let Some(record) = &output.history {
+                let _ = history::append(&env.root, record);
+            }
+            let res = &output.result;
+
+            // Runner directives (v0 DSL bridge until the JS runtime lands).
+            let next = transient.remove(KEY_NEXT_REQUEST);
+            let skip_flag = transient.remove(KEY_SKIP_REQUEST).is_some();
+
+            let tests_total = res.test_results.len();
+            let tests_passed = res.test_results.iter().filter(|t| t.passed).count();
+            let status: &'static str = if res.error.is_some() {
+                "error"
+            } else if skip_flag {
+                "skipped"
+            } else if tests_passed == tests_total && res.status.map(|s| s < 400).unwrap_or(false) {
+                "passed"
+            } else {
+                "failed"
+            };
+            statuses[slot] = Some((
+                RunnerItemDto {
+                    path: rel.clone(),
+                    name: doc.name.clone(),
+                    method: doc.request.method.as_str().to_string(),
+                    status: status.to_string(),
+                    status_code: res.status,
+                    time_ms: res.time_ms,
+                    size_bytes: res.size_bytes,
+                    tests_total,
+                    tests_passed,
+                    iteration,
+                    error: res.error.clone(),
+                },
+                status,
+            ));
+            emit(item_event(
+                &run_id,
+                statuses[slot].as_ref().expect("just set").0.clone(),
+            ));
+
+            if opts.stop_on_failure && (status == "failed" || status == "error") {
+                stopped = true;
+                break; // the trailing pass marks the rest skipped
+            }
+
+            if let Some(target_name) = next {
+                if halted_by_next_request(Some(&target_name)) {
+                    break; // keel.setNextRequest(null) → stop; rest skipped
+                }
+                jumps += 1;
+                if jumps > MAX_JUMPS {
+                    // A script looped the runner; report and stop.
+                    if index + 1 < n && statuses[pass * n + index + 1].is_none() {
+                        let (rel_j, doc_j, _) = &items[index + 1];
+                        let mut item = status_item(
+                            rel_j,
+                            &doc_j.name,
+                            doc_j.request.method.as_str(),
+                            "error",
+                            iteration,
+                            None,
+                        );
+                        item.error =
+                            Some("too many nextRequest jumps (possible script loop)".into());
+                        statuses[pass * n + index + 1] = Some((item, "error"));
+                        emit(item_event(
+                            &run_id,
+                            statuses[pass * n + index + 1]
+                                .as_ref()
+                                .expect("g")
+                                .0
+                                .clone(),
+                        ));
+                    }
+                    stopped = true;
+                    break;
+                }
+                match apply_next_request(&names, index, Some(target_name)) {
+                    Some(t) => {
+                        for (j, (rel_j, doc_j, _)) in
+                            items.iter().enumerate().take(t).skip(index + 1)
+                        {
+                            let sj = pass * n + j;
+                            if statuses[sj].is_none() {
+                                statuses[sj] = Some((
+                                    status_item(
+                                        rel_j,
+                                        &doc_j.name,
+                                        doc_j.request.method.as_str(),
+                                        "skipped",
+                                        iteration,
+                                        None,
+                                    ),
+                                    "skipped",
+                                ));
+                                emit(item_event(
+                                    &run_id,
+                                    statuses[sj].as_ref().expect("s").0.clone(),
+                                ));
+                            }
+                        }
+                        index = t;
+                    }
+                    None => index += 1,
+                }
+            } else {
+                index += 1;
+            }
+            let more = index < n || pass + 1 < passes;
+            if more && opts.delay_ms > 0 && !cancel.load(Ordering::Relaxed) && !stopped {
+                tokio::time::sleep(Duration::from_millis(opts.delay_ms)).await;
+            }
         }
     }
 
@@ -636,7 +647,9 @@ mod tests {
                 std::sync::Mutex::new(std::collections::HashMap::new()),
             )),
             open_browser: std::sync::Arc::new(|_| Ok(())),
-            cookie_jar: std::sync::Arc::new(std::sync::Mutex::new(crate::cookies::CookieJar::new())),
+            cookie_jar: std::sync::Arc::new(
+                std::sync::Mutex::new(crate::cookies::CookieJar::new()),
+            ),
             send_cookies: false,
             store_cookies: false,
         }
@@ -712,7 +725,15 @@ mod tests {
             recursive: true,
             data_file: None,
         };
-        let summary = run_folder(&run_env(root), "", &opts, &*emit, &cancel, uuid::Uuid::new_v4().to_string()).await;
+        let summary = run_folder(
+            &run_env(root),
+            "",
+            &opts,
+            &*emit,
+            &cancel,
+            uuid::Uuid::new_v4().to_string(),
+        )
+        .await;
 
         assert_eq!(summary.total, 3);
         assert_eq!(summary.passed, 3, "{summary:?}");
@@ -837,7 +858,15 @@ mod tests {
         .unwrap();
         let (emit, sink) = collector();
         let cancel = AtomicBool::new(true);
-        let summary = run_folder(&run_env(root), "", &RunOptions::default(), &*emit, &cancel, uuid::Uuid::new_v4().to_string()).await;
+        let summary = run_folder(
+            &run_env(root),
+            "",
+            &RunOptions::default(),
+            &*emit,
+            &cancel,
+            uuid::Uuid::new_v4().to_string(),
+        )
+        .await;
         assert_eq!(summary.skipped, 2);
         assert!(final_items(&sink.lock().unwrap())
             .iter()
@@ -984,12 +1013,9 @@ mod tests {
             }),
             pre_scripts: vec!["collPre()".into(), "foldPre()".into()],
             post_scripts: vec!["foldPost()".into(), "collPost()".into()],
-            scope_layers: vec![[(
-                "v".to_string(),
-                "coll".to_string(),
-            )]
-            .into_iter()
-            .collect()],
+            scope_layers: vec![[("v".to_string(), "coll".to_string())]
+                .into_iter()
+                .collect()],
             source: Some("collection".into()),
         };
 
@@ -1005,7 +1031,10 @@ mod tests {
         let headers = merged.request.headers.as_ref().unwrap();
         assert_eq!(headers.len(), 3);
         assert_eq!(headers[0].name, "X-A");
-        assert_eq!(headers[0].value, "req", "request row wins, case-insensitive");
+        assert_eq!(
+            headers[0].value, "req",
+            "request row wins, case-insensitive"
+        );
         assert_eq!(
             merged.auth.as_ref().map(|a| a.auth_type),
             Some(AuthType::Bearer),

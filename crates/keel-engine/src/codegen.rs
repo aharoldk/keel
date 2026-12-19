@@ -87,7 +87,10 @@ fn plan(doc: &RequestDoc) -> Plan {
                 if auth.auth_type == AuthType::Digest {
                     // Digest needs a challenge round-trip; a precomputed
                     // Basic header is the closest static snippet.
-                    headers.push(("X-Keel-Auth".into(), "digest (negotiated at runtime)".into()));
+                    headers.push((
+                        "X-Keel-Auth".into(),
+                        "digest (negotiated at runtime)".into(),
+                    ));
                 }
                 headers.push((
                     "Authorization".into(),
@@ -123,7 +126,10 @@ fn plan(doc: &RequestDoc) -> Plan {
             _ => None,
         };
         if let Some(ct) = ct {
-            if !headers.iter().any(|(n, _)| n.eq_ignore_ascii_case("content-type")) {
+            if !headers
+                .iter()
+                .any(|(n, _)| n.eq_ignore_ascii_case("content-type"))
+            {
                 headers.push(("Content-Type".into(), ct.into()));
             }
         }
@@ -199,9 +205,7 @@ fn js_body_expr(body: Option<&Body>) -> (Option<String>, Option<String>) {
     };
     match body.body_type {
         BodyType::None => (None, None),
-        BodyType::Json | BodyType::Text | BodyType::Xml => {
-            (Some(lit(&raw_json(body))), None)
-        }
+        BodyType::Json | BodyType::Text | BodyType::Xml => (Some(lit(&raw_json(body))), None),
         BodyType::Graphql => (
             Some(format!(
                 "JSON.stringify({})",
@@ -214,7 +218,10 @@ fn js_body_expr(body: Option<&Body>) -> (Option<String>, Option<String>) {
                 .into_iter()
                 .map(|kv| format!("{}: {}", lit(&kv.name), lit(&kv.value)))
                 .collect();
-            (Some(format!("new URLSearchParams({{ {} }})", entries.join(", "))), None)
+            (
+                Some(format!("new URLSearchParams({{ {} }})", entries.join(", "))),
+                None,
+            )
         }
         BodyType::Multipart => {
             let files: Vec<&KV> = enabled_items(body)
@@ -266,7 +273,10 @@ fn fetch_snippet(doc: &RequestDoc) -> String {
         out.push_str(pre);
         out.push('\n');
     }
-    out.push_str(&format!("const response = await fetch({}, {{\n", lit(&p.url)));
+    out.push_str(&format!(
+        "const response = await fetch({}, {{\n",
+        lit(&p.url)
+    ));
     out.push_str(&format!("  method: {},\n", lit(&p.method)));
     if !p.headers.is_empty() {
         out.push_str(&format!("  headers: {},\n", js_headers_obj(&p.headers)));
@@ -410,7 +420,13 @@ fn node_snippet(doc: &RequestDoc) -> String {
 fn py_lit(v: &Value) -> String {
     match v {
         Value::Null => "None".into(),
-        Value::Bool(b) => if *b { "True".into() } else { "False".into() },
+        Value::Bool(b) => {
+            if *b {
+                "True".into()
+            } else {
+                "False".into()
+            }
+        }
         Value::Number(n) => n.to_string(),
         Value::String(s) => lit(s),
         Value::Array(items) => format!(
@@ -463,12 +479,8 @@ fn python_snippet(doc: &RequestDoc) -> String {
                 Some(v) => kwargs.push(format!("json={}", py_lit(&v))),
                 None => kwargs.push(format!("data={}", lit(&raw_json(body)))),
             },
-            BodyType::Graphql => {
-                kwargs.push(format!("json={}", py_lit(&graphql_payload(body))))
-            }
-            BodyType::Text | BodyType::Xml => {
-                kwargs.push(format!("data={}", lit(&raw_json(body))))
-            }
+            BodyType::Graphql => kwargs.push(format!("json={}", py_lit(&graphql_payload(body)))),
+            BodyType::Text | BodyType::Xml => kwargs.push(format!("data={}", lit(&raw_json(body)))),
             BodyType::FormUrlencoded => {
                 let entries: Vec<String> = enabled_items(body)
                     .into_iter()
@@ -481,11 +493,7 @@ fn python_snippet(doc: &RequestDoc) -> String {
                     .into_iter()
                     .map(|kv| {
                         if kv.kind.as_deref() == Some("file") {
-                            format!(
-                                "{}: open({}, \"rb\")",
-                                lit(&kv.name),
-                                lit(&kv.value)
-                            )
+                            format!("{}: open({}, \"rb\")", lit(&kv.name), lit(&kv.value))
                         } else {
                             format!("{}: (None, {})", lit(&kv.name), lit(&kv.value))
                         }
@@ -584,10 +592,7 @@ fn httpie_snippet(doc: &RequestDoc) -> String {
                 }
             }
             BodyType::Binary => {
-                args.push(format!(
-                    "'file@{}'",
-                    b.path.clone().unwrap_or_default()
-                ));
+                args.push(format!("'file@{}'", b.path.clone().unwrap_or_default()));
             }
             _ => {}
         }
@@ -700,11 +705,7 @@ fn go_snippet(doc: &RequestDoc) -> String {
         lit(&p.url)
     ));
     for (k, v) in &p.headers {
-        out.push_str(&format!(
-            "\treq.Header.Set({}, {})\n",
-            lit(k),
-            lit(v)
-        ));
+        out.push_str(&format!("\treq.Header.Set({}, {})\n", lit(k), lit(v)));
     }
     if multipart_ctype {
         out.push_str("\treq.Header.Set(\"Content-Type\", contentType)\n");
@@ -921,18 +922,23 @@ auth:
     #[test]
     fn fetch_includes_method_url_headers_body_and_auth() {
         let s = generate_code(&doc(FULL), "fetch").expect("fetch");
-        assert!(s.contains("await fetch(\"{{baseUrl}}/users?notify=true\""), "{s}");
+        assert!(
+            s.contains("await fetch(\"{{baseUrl}}/users?notify=true\""),
+            "{s}"
+        );
         assert!(s.contains("method: \"POST\""));
         assert!(s.contains("\"Accept\": \"application/json\""));
         assert!(s.contains("\"Authorization\": \"Bearer {{accessToken}}\""));
         assert!(s.contains(r#""Content-Type": "application/json""#));
-        assert!(s.contains(r#"body: "{\"name\": \"Ada\", \"team\": \"{{teamId}}\"}""#), "{s}");
+        assert!(
+            s.contains(r#"body: "{\"name\": \"Ada\", \"team\": \"{{teamId}}\"}""#),
+            "{s}"
+        );
     }
 
     #[test]
     fn fetch_multipart_and_binary_notes() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -946,8 +952,7 @@ request:
       - name: file
         value: ./doc.pdf
         kind: file
-"#,
-        );
+"#);
         let s = generate_code(&d, "fetch").expect("fetch");
         assert!(s.contains("const formData = new FormData();"), "{s}");
         assert!(s.contains("formData.append(\"note\", \"hello\");"));
@@ -956,8 +961,7 @@ request:
             "{s}"
         );
 
-        let b = doc(
-            r#"
+        let b = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -966,10 +970,12 @@ request:
   body:
     type: binary
     path: ./blob.bin
-"#,
-        );
+"#);
         let s = generate_code(&b, "fetch").expect("fetch binary");
-        assert!(s.contains("const fileData = await readFile(\"./blob.bin\");"), "{s}");
+        assert!(
+            s.contains("const fileData = await readFile(\"./blob.bin\");"),
+            "{s}"
+        );
         assert!(s.contains("body: fileData"), "{s}");
     }
 
@@ -987,11 +993,13 @@ request:
         let s = generate_code(&doc(FULL), "python-requests").expect("python");
         assert!(s.contains("import requests"), "{s}");
         assert!(s.contains("requests.request(\"POST\", url,"));
-        assert!(s.contains(r#"json={"name": "Ada", "team": "{{teamId}}"}"#), "{s}");
+        assert!(
+            s.contains(r#"json={"name": "Ada", "team": "{{teamId}}"}"#),
+            "{s}"
+        );
         assert!(s.contains(r#""Authorization": "Bearer {{accessToken}}""#));
 
-        let basic = doc(
-            r#"
+        let basic = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1001,17 +1009,18 @@ auth:
   type: basic
   username: ada
   password: "p@ss"
-"#,
-        );
+"#);
         let s = generate_code(&basic, "python-requests").expect("python basic");
         assert!(s.contains("auth=(\"ada\", \"p@ss\")"), "{s}");
-        assert!(!s.contains("Basic "), "no duplicated precomputed header: {s}");
+        assert!(
+            !s.contains("Basic "),
+            "no duplicated precomputed header: {s}"
+        );
     }
 
     #[test]
     fn python_multipart_uses_files() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1025,8 +1034,7 @@ request:
       - name: file
         value: ./doc.pdf
         kind: file
-"#,
-        );
+"#);
         let s = generate_code(&d, "python-requests").expect("python multipart");
         assert!(s.contains("files={"), "{s}");
         assert!(s.contains("(None, \"hello\")"));
@@ -1035,8 +1043,7 @@ request:
 
     #[test]
     fn httpie_variants() {
-        let get = doc(
-            r#"
+        let get = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1045,16 +1052,14 @@ request:
   params:
     - name: q
       value: "a"
-"#,
-        );
+"#);
         let s = generate_code(&get, "httpie").expect("httpie");
         assert!(
             s.contains("http --ignore-stdin GET \"https://x.test/items?q=a\""),
             "{s}"
         );
 
-        let form = doc(
-            r#"
+        let form = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1065,14 +1070,12 @@ request:
     items:
       - name: a
         value: "1"
-"#,
-        );
+"#);
         let s = generate_code(&form, "httpie").expect("httpie form");
         assert!(s.contains("--form"), "{s}");
         assert!(s.contains("'a=1'"));
 
-        let multi = doc(
-            r#"
+        let multi = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1084,8 +1087,7 @@ request:
       - name: file
         value: ./doc.pdf
         kind: file
-"#,
-        );
+"#);
         let s = generate_code(&multi, "httpie").expect("httpie multipart");
         assert!(s.contains("--multipart"), "{s}");
         assert!(s.contains("'file@./doc.pdf'"));
@@ -1093,8 +1095,7 @@ request:
 
     #[test]
     fn native_node_multipart_encodes_parts_by_hand() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1108,8 +1109,7 @@ request:
       - name: file
         value: ./doc.pdf
         kind: file
-"#,
-        );
+"#);
         let s = generate_code(&d, "native-node").expect("node multipart");
         assert!(!s.contains("TODO"), "no TODO left: {s}");
         assert!(!s.contains("FormData"), "req.write rejects FormData: {s}");
@@ -1128,15 +1128,16 @@ request:
         assert!(s.contains("const payload = Buffer.concat(parts);"), "{s}");
         assert!(s.contains("req.write(payload);"), "{s}");
         assert!(
-            s.contains("req.setHeader(\"Content-Type\", \"multipart/form-data; boundary=\" + boundary);"),
+            s.contains(
+                "req.setHeader(\"Content-Type\", \"multipart/form-data; boundary=\" + boundary);"
+            ),
             "{s}"
         );
     }
 
     #[test]
     fn native_node_form_urlencoded_writes_a_query_string() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1147,8 +1148,7 @@ request:
     items:
       - name: note
         value: hello
-"#,
-        );
+"#);
         let s = generate_code(&d, "native-node").expect("node form");
         assert!(!s.contains("URLSearchParams"), "req.write rejects it: {s}");
         assert!(s.contains("const payload = \"note=hello\";"), "{s}");
@@ -1157,8 +1157,7 @@ request:
 
     #[test]
     fn native_node_binary_reads_the_file_synchronously() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1167,12 +1166,17 @@ request:
   body:
     type: binary
     path: ./blob.bin
-"#,
-        );
+"#);
         let s = generate_code(&d, "native-node").expect("node binary");
         assert!(s.contains("const fs = require(\"node:fs\");"), "{s}");
-        assert!(s.contains("const payload = fs.readFileSync(\"./blob.bin\");"), "{s}");
-        assert!(!s.contains("import "), "no ESM import in a CJS snippet: {s}");
+        assert!(
+            s.contains("const payload = fs.readFileSync(\"./blob.bin\");"),
+            "{s}"
+        );
+        assert!(
+            !s.contains("import "),
+            "no ESM import in a CJS snippet: {s}"
+        );
         assert!(s.contains("req.write(payload);"), "{s}");
     }
 
@@ -1185,15 +1189,13 @@ request:
         assert!(s.contains("req.write(payload);"));
         assert!(s.contains("req.end();"));
 
-        let http_get = doc(
-            r#"
+        let http_get = doc(r#"
 schemaVersion: "1"
 name: t
 request:
   method: GET
   url: "http://x.test/ping"
-"#,
-        );
+"#);
         let s = generate_code(&http_get, "native-node").expect("node http");
         assert!(s.contains("require(\"node:http\")"), "{s}");
         assert!(!s.contains("req.write"), "no body");
@@ -1250,25 +1252,35 @@ request:
         assert!(s.contains("import okhttp3.RequestBody;"), "{s}");
         assert!(s.contains("import okhttp3.MediaType;"), "{s}");
         assert!(s.contains("class CreateUser {"), "{s}");
-        assert!(s.contains("public static void main(String[] args) throws Exception {"), "{s}");
-        assert!(s.contains("    OkHttpClient client = new OkHttpClient();"), "{s}");
-        assert!(s.contains("        System.out.println(response.body().string());"), "{s}");
+        assert!(
+            s.contains("public static void main(String[] args) throws Exception {"),
+            "{s}"
+        );
+        assert!(
+            s.contains("    OkHttpClient client = new OkHttpClient();"),
+            "{s}"
+        );
+        assert!(
+            s.contains("        System.out.println(response.body().string());"),
+            "{s}"
+        );
         assert!(s.contains("new OkHttpClient()"), "{s}");
         assert!(s.contains("RequestBody.create(MediaType.parse(\"application/json\")"));
-        assert!(s.contains("        .url(\"{{baseUrl}}/users?notify=true\")"), "{s}");
+        assert!(
+            s.contains("        .url(\"{{baseUrl}}/users?notify=true\")"),
+            "{s}"
+        );
         assert!(s.contains("        .method(\"POST\", body)"));
         assert!(s.contains("        .addHeader(\"Accept\", \"application/json\")"));
         assert!(s.contains("client.newCall(request).execute()"));
 
-        let http_get = doc(
-            r#"
+        let http_get = doc(r#"
 schemaVersion: "1"
 name: t
 request:
   method: GET
   url: "http://x.test/ping"
-"#,
-        );
+"#);
         let s = generate_code(&http_get, "java-okhttp").expect("java http");
         assert!(s.contains("class t {"), "{s}");
         assert!(s.contains("        .get()"), "{s}");
@@ -1295,8 +1307,7 @@ request:
 
     #[test]
     fn java_multipart_imports_match_the_parts() {
-        let with_file = doc(
-            r#"
+        let with_file = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1310,8 +1321,7 @@ request:
       - name: file
         value: doc.pdf
         kind: file
-"#,
-        );
+"#);
         let s = generate_code(&with_file, "java-okhttp").expect("java");
         assert!(s.contains("import okhttp3.MultipartBody;"), "{s}");
         assert!(s.contains("import okhttp3.MediaType;"), "{s}");
@@ -1321,8 +1331,7 @@ request:
             "{s}"
         );
 
-        let text_only = doc(
-            r#"
+        let text_only = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1333,8 +1342,7 @@ request:
     items:
       - name: note
         value: hello
-"#,
-        );
+"#);
         let s = generate_code(&text_only, "java-okhttp").expect("java");
         assert!(s.contains("import okhttp3.MultipartBody;"), "{s}");
         // no file parts -> no File or MediaType needed
@@ -1344,8 +1352,7 @@ request:
 
     #[test]
     fn java_binary_imports_nio() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1354,18 +1361,19 @@ request:
   body:
     type: binary
     path: blob.bin
-"#,
-        );
+"#);
         let s = generate_code(&d, "java-okhttp").expect("java");
         assert!(s.contains("import java.nio.file.Files;"), "{s}");
         assert!(s.contains("import java.nio.file.Paths;"), "{s}");
-        assert!(s.contains("Files.readAllBytes(Paths.get(\"blob.bin\"))"), "{s}");
+        assert!(
+            s.contains("Files.readAllBytes(Paths.get(\"blob.bin\"))"),
+            "{s}"
+        );
     }
 
     #[test]
     fn graphql_bodies_emit_query_variables_payload() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1375,19 +1383,20 @@ request:
     type: graphql
     query: "{ me { name } }"
     variables: '{"id": "{{userId}}"}'
-"#,
-        );
+"#);
         for target in ["fetch", "python-requests", "go-http", "java-okhttp"] {
             let s = generate_code(&d, target).expect(target);
-            assert!(s.contains("\\\"query\\\"") || s.contains("\"query\""), "{target}: {s}");
+            assert!(
+                s.contains("\\\"query\\\"") || s.contains("\"query\""),
+                "{target}: {s}"
+            );
             assert!(s.contains("me { name }"), "{target}: {s}");
         }
     }
 
     #[test]
     fn apikey_query_location_appended_to_url() {
-        let d = doc(
-            r#"
+        let d = doc(r#"
 schemaVersion: "1"
 name: t
 request:
@@ -1398,8 +1407,7 @@ auth:
   key: X-Api-Key
   value: "{{apiKey}}"
   in: query
-"#,
-        );
+"#);
         let s = generate_code(&d, "fetch").expect("apikey fetch");
         assert!(s.contains("https://x.test/s?X-Api-Key={{apiKey}}"), "{s}");
         assert!(!s.contains("X-Api-Key\""), "not in headers: {s}");

@@ -66,7 +66,10 @@ fn parse_json(text: &str) -> Result<Vec<BTreeMap<String, String>>, String> {
             .ok_or_else(|| format!("row {i} is not an object"))?;
         let mut map = BTreeMap::new();
         for (k, v) in obj {
-            map.insert(k.clone(), json_cell(v).map_err(|e| format!("row {i}: {e}"))?);
+            map.insert(
+                k.clone(),
+                json_cell(v).map_err(|e| format!("row {i}: {e}"))?,
+            );
         }
         out.push(map);
     }

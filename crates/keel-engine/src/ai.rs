@@ -145,10 +145,7 @@ fn strip_fences(text: &str) -> String {
     };
     let rest = rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '-' || c == '+');
     let rest = rest.trim_start_matches('\n');
-    rest.strip_suffix("```")
-        .unwrap_or(rest)
-        .trim()
-        .to_string()
+    rest.strip_suffix("```").unwrap_or(rest).trim().to_string()
 }
 
 #[derive(Deserialize)]
@@ -347,7 +344,10 @@ pub async fn complete(
         client.post(&url).bearer_auth(key).json(&body)
     };
 
-    let response = request.send().await.map_err(|e| format!("AI request failed: {e}"))?;
+    let response = request
+        .send()
+        .await
+        .map_err(|e| format!("AI request failed: {e}"))?;
     let status = response.status();
     let text = response
         .text()

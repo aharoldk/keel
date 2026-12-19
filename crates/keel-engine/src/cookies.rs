@@ -60,8 +60,7 @@ fn path_matches(cookie_path: &str, url_path: &str) -> bool {
         return true;
     }
     url_path.starts_with(cookie_path)
-        && (cookie_path.ends_with('/')
-            || url_path.as_bytes().get(cookie_path.len()) == Some(&b'/'))
+        && (cookie_path.ends_with('/') || url_path.as_bytes().get(cookie_path.len()) == Some(&b'/'))
 }
 
 /// RFC 6265 default-path: everything up to (and including) the last `/`.
@@ -157,9 +156,8 @@ impl CookieJar {
                 None => expires_at,
             };
             // Replace any previous entry for the same triple.
-            self.entries.retain(|e| {
-                !(e.name == name && e.domain == domain && e.path == path)
-            });
+            self.entries
+                .retain(|e| !(e.name == name && e.domain == domain && e.path == path));
             let expired = expiry.map(|at| at <= Utc::now()).unwrap_or(false);
             if expired {
                 continue;
@@ -224,9 +222,8 @@ impl CookieJar {
 
     pub fn delete(&mut self, domain: &str, name: &str) {
         let domain = normalize_domain(domain);
-        self.entries.retain(|e| {
-            !(e.domain == domain && (name.is_empty() || e.name == name))
-        });
+        self.entries
+            .retain(|e| !(e.domain == domain && (name.is_empty() || e.name == name)));
     }
 
     pub fn clear(&mut self) {
@@ -283,7 +280,10 @@ mod tests {
         let jar = jar_with("http://e.com/a/b/c.txt", &["x=1"]);
         let cookie = &jar.list()[0];
         assert_eq!(cookie.path, "/a/b/");
-        assert_eq!(jar.header_for("http://e.com/a/b/other").as_deref(), Some("x=1"));
+        assert_eq!(
+            jar.header_for("http://e.com/a/b/other").as_deref(),
+            Some("x=1")
+        );
         assert_eq!(jar.header_for("http://e.com/a/c"), None);
         assert_eq!(jar.header_for("http://e.com/").as_deref(), None);
     }
@@ -322,8 +322,15 @@ mod tests {
     fn domain_matching_dot_rule() {
         let jar = jar_with("http://api.example.com/", &["s=1; Domain=example.com"]);
         assert!(jar.header_for("http://api.example.com/").is_some());
-        assert!(jar.header_for("http://sub.api.example.com/x").is_some(), "suffix");
-        assert_eq!(jar.header_for("http://notexample.com/"), None, "no partial suffix");
+        assert!(
+            jar.header_for("http://sub.api.example.com/x").is_some(),
+            "suffix"
+        );
+        assert_eq!(
+            jar.header_for("http://notexample.com/"),
+            None,
+            "no partial suffix"
+        );
         assert_eq!(jar.header_for("http://example.org/"), None);
     }
 
@@ -339,7 +346,10 @@ mod tests {
             Some("a=1; b=2")
         );
         // The parent-domain cookie is sent to the parent too.
-        assert_eq!(jar.header_for("http://example.com/").as_deref(), Some("b=2"));
+        assert_eq!(
+            jar.header_for("http://example.com/").as_deref(),
+            Some("b=2")
+        );
     }
 
     #[test]
@@ -353,7 +363,11 @@ mod tests {
                 "sibling=1; Domain=good.example.com",
             ],
         );
-        assert!(jar.list().is_empty(), "all must be rejected: {:?}", jar.list());
+        assert!(
+            jar.list().is_empty(),
+            "all must be rejected: {:?}",
+            jar.list()
+        );
         assert_eq!(jar.header_for("http://com/"), None);
         assert_eq!(jar.header_for("http://other.com/"), None);
         assert_eq!(jar.header_for("http://ample.com/"), None);
@@ -365,7 +379,10 @@ mod tests {
         assert!(jar.list().is_empty());
         // Host-only cookies still work on IPs.
         let jar = jar_with("http://127.0.0.1:8080/", &["b=2"]);
-        assert_eq!(jar.header_for("http://127.0.0.1:9000/").as_deref(), Some("b=2"));
+        assert_eq!(
+            jar.header_for("http://127.0.0.1:9000/").as_deref(),
+            Some("b=2")
+        );
     }
 
     #[test]
@@ -373,7 +390,10 @@ mod tests {
         // Without a Domain attribute the cookie belongs to the origin host:
         // it is never sent to sibling or parent hosts.
         let jar = jar_with("http://sub.example.com/", &["h=1"]);
-        assert_eq!(jar.header_for("http://sub.example.com/").as_deref(), Some("h=1"));
+        assert_eq!(
+            jar.header_for("http://sub.example.com/").as_deref(),
+            Some("h=1")
+        );
         assert_eq!(jar.header_for("http://sibling.example.com/"), None);
         assert_eq!(jar.header_for("http://example.com/"), None);
     }
@@ -390,15 +410,16 @@ mod tests {
         let jar = jar_with("http://e.com/x/y", &["p=1; Path=/x"]);
         assert!(jar.header_for("http://e.com/x").is_some());
         assert!(jar.header_for("http://e.com/x/z").is_some());
-        assert_eq!(jar.header_for("http://e.com/xyz"), None, "must match on segment boundary");
+        assert_eq!(
+            jar.header_for("http://e.com/xyz"),
+            None,
+            "must match on segment boundary"
+        );
     }
 
     #[test]
     fn delete_and_clear() {
-        let mut jar = jar_with(
-            "http://e.com/",
-            &["a=1", "b=2", "c=3; Domain=other.com"],
-        );
+        let mut jar = jar_with("http://e.com/", &["a=1", "b=2", "c=3; Domain=other.com"]);
         jar.delete("e.com", "a");
         assert_eq!(jar.header_for("http://e.com/").unwrap(), "b=2");
         jar.delete("other.com", "");

@@ -115,8 +115,7 @@ impl AppSettings {
     pub fn save(&self, config_dir: &std::path::Path) -> Result<(), String> {
         std::fs::create_dir_all(config_dir).map_err(|e| format!("config dir: {e}"))?;
         let path = config_dir.join("settings.json");
-        let text =
-            serde_json::to_string_pretty(self).map_err(|e| format!("serialize: {e}"))?;
+        let text = serde_json::to_string_pretty(self).map_err(|e| format!("serialize: {e}"))?;
         std::fs::write(path, text).map_err(|e| format!("write settings: {e}"))
     }
 }
@@ -157,7 +156,10 @@ mod tests {
         assert_eq!(loaded.max_redirects, 3);
         assert!(loaded.auto_save);
         assert_eq!(loaded.auto_save_interval, 750);
-        assert_eq!(loaded.shortcuts.get("save").map(String::as_str), Some("ctrl+shift+s"));
+        assert_eq!(
+            loaded.shortcuts.get("save").map(String::as_str),
+            Some("ctrl+shift+s")
+        );
     }
 
     #[test]

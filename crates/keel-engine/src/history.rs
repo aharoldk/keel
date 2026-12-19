@@ -56,16 +56,17 @@ pub fn pins(root: &Path) -> Vec<HistoryPin> {
     let Ok(all) = serde_json::from_str::<Vec<HistoryPin>>(&text) else {
         return vec![];
     };
-    let existing: std::collections::HashSet<(String, Option<String>)> = std::fs::File::open(history_path(root))
-        .map(|f| {
-            std::io::BufReader::new(f)
-                .lines()
-                .map_while(Result::ok)
-                .filter_map(|l| serde_json::from_str::<HistoryRecord>(&l).ok())
-                .map(|r| (r.ts, r.request_path))
-                .collect()
-        })
-        .unwrap_or_default();
+    let existing: std::collections::HashSet<(String, Option<String>)> =
+        std::fs::File::open(history_path(root))
+            .map(|f| {
+                std::io::BufReader::new(f)
+                    .lines()
+                    .map_while(Result::ok)
+                    .filter_map(|l| serde_json::from_str::<HistoryRecord>(&l).ok())
+                    .map(|r| (r.ts, r.request_path))
+                    .collect()
+            })
+            .unwrap_or_default();
     all.into_iter()
         .filter(|p| existing.contains(&(p.ts.clone(), p.request_path.clone())))
         .collect()
@@ -73,7 +74,10 @@ pub fn pins(root: &Path) -> Vec<HistoryPin> {
 
 pub fn pin(root: &Path, pin: HistoryPin) -> Result<(), String> {
     let mut pins = pins(root);
-    if !pins.iter().any(|p| p.ts == pin.ts && p.request_path == pin.request_path) {
+    if !pins
+        .iter()
+        .any(|p| p.ts == pin.ts && p.request_path == pin.request_path)
+    {
         pins.push(pin);
     }
     write_pins(root, &pins)
@@ -148,7 +152,14 @@ mod tests {
         pin(root, p.clone()).expect("pin idempotent");
         assert_eq!(pins(root).len(), 1);
         // Unknown pins are dropped on read.
-        pin(root, HistoryPin { ts: "ghost".into(), request_path: None }).expect("ghost");
+        pin(
+            root,
+            HistoryPin {
+                ts: "ghost".into(),
+                request_path: None,
+            },
+        )
+        .expect("ghost");
         assert_eq!(pins(root).len(), 1);
         unpin(root, &p.ts, p.request_path.as_deref()).expect("unpin");
         assert!(pins(root).is_empty());

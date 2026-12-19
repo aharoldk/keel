@@ -143,7 +143,10 @@ async fn failing_test_exits_1() {
     let out = run(&root, &["run", "bad.yaml", "--env", "test"]);
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!(out.status.code(), Some(1), "{out:?}\n{stdout}");
-    assert!(stdout.contains("FAIL  GET  {{baseUrl}}/bad  500"), "{stdout}");
+    assert!(
+        stdout.contains("FAIL  GET  {{baseUrl}}/bad  500"),
+        "{stdout}"
+    );
 }
 
 #[test]

@@ -14,7 +14,9 @@ use std::sync::Mutex;
 use crate::auth::digest;
 use crate::auth::oauth2::{self, Oauth2Cache};
 use crate::cookies::CookieJar;
-use crate::engine::http::{execute, url_with_query, HttpOptions, Part, PreparedBody, PreparedRequest};
+use crate::engine::http::{
+    execute, url_with_query, HttpOptions, Part, PreparedBody, PreparedRequest,
+};
 use crate::engine::js::{self, Host, ReqState, ResState};
 use crate::engine::tests::run_tests;
 use crate::engine::variables::{Interpolator, Resolved, Scope, ScopeStack, SecretSource};
@@ -124,7 +126,9 @@ fn make_scopes<'a>(
 ) -> ScopeStack {
     let mut scopes = ScopeStack::default();
     if let Some(ws) = workspace_doc {
-        scopes.push(Scope::from_map(ws.variables.as_ref().unwrap_or(&BTreeMap::new())));
+        scopes.push(Scope::from_map(
+            ws.variables.as_ref().unwrap_or(&BTreeMap::new()),
+        ));
     }
     if let Some(env) = env {
         // Default values are committed in the env file; current values are
@@ -213,7 +217,9 @@ pub fn resolve_doc(
     let resolve = |t: &str| {
         // URL-encoded curls carry `%7B%7Bname%7D%7D`; decode before matching.
         let decoded = crate::variables::decode_template_braces(t);
-        Interpolator::new(&scopes, secret_source).resolve(&decoded).value
+        Interpolator::new(&scopes, secret_source)
+            .resolve(&decoded)
+            .value
     };
 
     let mut out = doc.clone();
@@ -249,7 +255,10 @@ pub fn resolve_doc(
     out
 }
 
-fn resolve_rows(rows: &[crate::model::KV], resolve: &impl Fn(&str) -> String) -> Vec<crate::model::KV> {
+fn resolve_rows(
+    rows: &[crate::model::KV],
+    resolve: &impl Fn(&str) -> String,
+) -> Vec<crate::model::KV> {
     rows.iter()
         .map(|kv| crate::model::KV {
             name: kv.name.clone(),
@@ -332,7 +341,10 @@ fn script_sources(doc: &RequestDoc, which: WhichScript) -> Vec<String> {
         WhichScript::Pre => &scripts.pre_request,
         WhichScript::Post => &scripts.post_response,
     };
-    pick.iter().filter(|s| !s.trim().is_empty()).cloned().collect()
+    pick.iter()
+        .filter(|s| !s.trim().is_empty())
+        .cloned()
+        .collect()
 }
 
 enum WhichScript {
@@ -381,7 +393,10 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
         &env_values,
     );
 
-    let resolve_template = |scopes: &ScopeStack, template: &str, stats: &mut ResolveStats| -> String {
+    let resolve_template = |scopes: &ScopeStack,
+                            template: &str,
+                            stats: &mut ResolveStats|
+     -> String {
         // URL-encoded curls carry `%7B%7Bname%7D%7D`; decode before matching.
         let decoded = crate::variables::decode_template_braces(template);
         // Previous-response tags first (unresolved ones are reported as
@@ -406,8 +421,14 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
         Err(e) => {
             return finish_error(
                 &doc,
-                &template_url, &env_label, &request_path, &e,
-                logs, None, stats, timeline,
+                &template_url,
+                &env_label,
+                &request_path,
+                &e,
+                logs,
+                None,
+                stats,
+                timeline,
             )
         }
     };
@@ -525,7 +546,6 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
                 }
             }
         }
-
     }
 
     // ---------- URL: query + path params ----------
@@ -544,7 +564,15 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
     let base_url = doc.request.url.clone();
     let auth: Option<crate::model::Auth> = {
         let a = doc.auth.clone().filter(|a| a.auth_type != AuthType::None);
-        a.map(|a| resolve_auth(&a, &scopes, &mut stats, secret_source_ref(secret_source), prev))
+        a.map(|a| {
+            resolve_auth(
+                &a,
+                &scopes,
+                &mut stats,
+                secret_source_ref(secret_source),
+                prev,
+            )
+        })
     };
 
     if let Some(auth) = &auth {
@@ -558,8 +586,8 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
                 use base64::Engine as _;
                 let user = auth.username.clone().unwrap_or_default();
                 let pass = auth.password.clone().unwrap_or_default();
-                let enc = base64::engine::general_purpose::STANDARD
-                    .encode(format!("{user}:{pass}"));
+                let enc =
+                    base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
                 push_header(&mut headers, "Authorization", &format!("Basic {enc}"));
             }
             AuthType::Apikey => {
@@ -615,26 +643,59 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
     let mut final_url = match url_with_query(&base_url, &query_pairs) {
         Ok(u) => u,
         Err(e) => {
-            return finish_error(&doc, &template_url, &env_label, &request_path, &e, logs, script_error, stats, timeline)
+            return finish_error(
+                &doc,
+                &template_url,
+                &env_label,
+                &request_path,
+                &e,
+                logs,
+                script_error,
+                stats,
+                timeline,
+            )
         }
     };
     final_url = match path_params::apply(&final_url, &path_param_rows) {
         Ok(u) => u,
         Err(e) => {
-            return finish_error(&doc, &template_url, &env_label, &request_path, &e, logs, script_error, stats, timeline)
+            return finish_error(
+                &doc,
+                &template_url,
+                &env_label,
+                &request_path,
+                &e,
+                logs,
+                script_error,
+                stats,
+                timeline,
+            )
         }
     };
 
     let prepared_body = match build_body(&doc, |t| resolve_template(&scopes, t, &mut stats)) {
         Ok(b) => b,
         Err(e) => {
-            return finish_error(&doc, &template_url, &env_label, &request_path, &e, logs, script_error, stats, timeline)
+            return finish_error(
+                &doc,
+                &template_url,
+                &env_label,
+                &request_path,
+                &e,
+                logs,
+                script_error,
+                stats,
+                timeline,
+            )
         }
     };
 
     // Cookies (send).
     if let (true, Some(jar)) = (send_cookies, cookie_jar) {
-        if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("cookie")) {
+        if !headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("cookie"))
+        {
             if let Some(header) = jar.lock().map(|j| j.header_for(&final_url)).unwrap_or(None) {
                 headers.push(("Cookie".into(), header));
             }
@@ -651,68 +712,119 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
     timeline.push(TimelineEventDto {
         ts: now_ts(),
         phase: "prepared".into(),
-        message: format!("{} {}", doc.request.method.as_str(), redact_url_template(&doc)),
+        message: format!(
+            "{} {}",
+            doc.request.method.as_str(),
+            redact_url_template(&doc)
+        ),
     });
 
     // ---------- exchange (+ digest retry) ----------
-    let digest_cfg = auth.as_ref().filter(|a| a.auth_type == AuthType::Digest).cloned();
+    let digest_cfg = auth
+        .as_ref()
+        .filter(|a| a.auth_type == AuthType::Digest)
+        .cloned();
     let exchange = match execute(&prepared, &http).await {
         Ok(ex) => {
             let www = header_value(&ex.headers, "www-authenticate");
             match (&digest_cfg, &ex) {
-            (Some(cfg), ex) if digest::needs_retry(ex.status.unwrap_or(0) as u16, www.as_deref()) => {
-                timeline.push(TimelineEventDto {
-                    ts: now_ts(),
-                    phase: "auth".into(),
-                    message: "digest: 401 challenge, retrying".into(),
-                });
-                let challenge_raw = header_value(&ex.headers, "www-authenticate").unwrap_or_default();
-                let Some(challenge) = digest::parse_challenge(&challenge_raw) else {
-                    return finish_error(
-                        &doc,
-                        &template_url, &env_label, &request_path,
-                        "Digest challenge not understood", logs, script_error, stats, timeline,
+                (Some(cfg), ex)
+                    if digest::needs_retry(ex.status.unwrap_or(0) as u16, www.as_deref()) =>
+                {
+                    timeline.push(TimelineEventDto {
+                        ts: now_ts(),
+                        phase: "auth".into(),
+                        message: "digest: 401 challenge, retrying".into(),
+                    });
+                    let challenge_raw =
+                        header_value(&ex.headers, "www-authenticate").unwrap_or_default();
+                    let Some(challenge) = digest::parse_challenge(&challenge_raw) else {
+                        return finish_error(
+                            &doc,
+                            &template_url,
+                            &env_label,
+                            &request_path,
+                            "Digest challenge not understood",
+                            logs,
+                            script_error,
+                            stats,
+                            timeline,
+                        );
+                    };
+                    let user = resolve_template(
+                        &scopes,
+                        cfg.username.as_deref().unwrap_or(""),
+                        &mut stats,
                     );
-                };
-                let user = resolve_template(&scopes, cfg.username.as_deref().unwrap_or(""), &mut stats);
-                let pass = resolve_template(&scopes, cfg.password.as_deref().unwrap_or(""), &mut stats);
-                let parsed = match reqwest::Url::parse(&final_url) {
-                    Ok(p) => p,
-                    Err(e) => {
-                        return finish_error(
-                            &doc,
-                            &template_url, &env_label, &request_path,
-                            &format!("invalid URL: {e}"), logs, script_error, stats, timeline,
-                        )
-                    }
-                };
-                let uri = format!("{}{}", parsed.path(), parsed.query().map(|q| format!("?{q}")).unwrap_or_default());
-                let header = digest::build_header(
-                    &challenge,
-                    doc.request.method.as_str(),
-                    &uri,
-                    &user,
-                    &pass,
-                );
-                let mut retry_headers = prepared.headers.clone();
-                push_header(&mut retry_headers, "Authorization", &header);
-                let mut retry = prepared.clone();
-                retry.headers = retry_headers;
-                match execute(&retry, &http).await {
-                    Ok(ex) => ex,
-                    Err(e) => {
-                        return finish_error(
-                            &doc,
-                            &template_url, &env_label, &request_path, &e, logs, script_error, stats, timeline,
-                        )
+                    let pass = resolve_template(
+                        &scopes,
+                        cfg.password.as_deref().unwrap_or(""),
+                        &mut stats,
+                    );
+                    let parsed = match reqwest::Url::parse(&final_url) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            return finish_error(
+                                &doc,
+                                &template_url,
+                                &env_label,
+                                &request_path,
+                                &format!("invalid URL: {e}"),
+                                logs,
+                                script_error,
+                                stats,
+                                timeline,
+                            )
+                        }
+                    };
+                    let uri = format!(
+                        "{}{}",
+                        parsed.path(),
+                        parsed.query().map(|q| format!("?{q}")).unwrap_or_default()
+                    );
+                    let header = digest::build_header(
+                        &challenge,
+                        doc.request.method.as_str(),
+                        &uri,
+                        &user,
+                        &pass,
+                    );
+                    let mut retry_headers = prepared.headers.clone();
+                    push_header(&mut retry_headers, "Authorization", &header);
+                    let mut retry = prepared.clone();
+                    retry.headers = retry_headers;
+                    match execute(&retry, &http).await {
+                        Ok(ex) => ex,
+                        Err(e) => {
+                            return finish_error(
+                                &doc,
+                                &template_url,
+                                &env_label,
+                                &request_path,
+                                &e,
+                                logs,
+                                script_error,
+                                stats,
+                                timeline,
+                            )
+                        }
                     }
                 }
-            }
-            _ => ex,
+                _ => ex,
             }
         }
         Err(e) => {
-            return finish_error(&doc, &template_url, &env_label, &request_path, &e, logs, script_error, stats, timeline)
+            return finish_error(
+                &doc,
+                &template_url,
+                &env_label,
+                &request_path,
+                &e,
+                logs,
+                script_error,
+                stats,
+                timeline,
+            )
         }
     };
 
@@ -721,7 +833,10 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
         phase: "response".into(),
         message: format!(
             "{} in {:.0} ms · {} bytes",
-            exchange.status.map(|s| s.to_string()).unwrap_or_else(|| "no response".into()),
+            exchange
+                .status
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "no response".into()),
             exchange.time_ms,
             exchange.size_bytes
         ),
@@ -789,24 +904,21 @@ pub async fn send(input: SendInput<'_>) -> SendOutput {
         headers: exchange.headers.clone(),
         cookies: exchange.cookies.clone(),
         body: ctx_body.clone(),
-        json: ctx_body
-            .as_ref()
-            .and_then(|t| serde_json::from_str(t).ok()),
+        json: ctx_body.as_ref().and_then(|t| serde_json::from_str(t).ok()),
     };
 
     // ---------- tests ----------
-    let mut test_results: Vec<TestResultDto> =
-        run_tests(doc.tests.as_deref().unwrap_or(&[]), &ctx)
-            .into_iter()
-            .map(|r| TestResultDto {
-                expect: r.expect,
-                matcher: r.matcher,
-                expected: r.expected,
-                actual: r.actual,
-                passed: r.passed,
-                message: r.message,
-            })
-            .collect();
+    let mut test_results: Vec<TestResultDto> = run_tests(doc.tests.as_deref().unwrap_or(&[]), &ctx)
+        .into_iter()
+        .map(|r| TestResultDto {
+            expect: r.expect,
+            matcher: r.matcher,
+            expected: r.expected,
+            actual: r.actual,
+            passed: r.passed,
+            message: r.message,
+        })
+        .collect();
     test_results.extend(js_tests);
 
     let status = exchange.status;
@@ -872,12 +984,12 @@ fn resolve_auth(
         v.as_ref().map(|t| {
             // `#{…}` tags first (unresolved ones are reported as missing),
             // then `{{vars}}`.
-            let staged = crate::engine::variables::apply_prev_refs_report(
-                t,
-                prev,
-                &mut stats.missing,
-            );
-            let interp = Interpolator { scopes, secrets: secret };
+            let staged =
+                crate::engine::variables::apply_prev_refs_report(t, prev, &mut stats.missing);
+            let interp = Interpolator {
+                scopes,
+                secrets: secret,
+            };
             let res = interp.resolve(&staged);
             stats.absorb(&res);
             res.value
@@ -969,7 +1081,10 @@ fn body_preview(doc: &RequestDoc) -> Result<Option<String>, String> {
                 .join("&"),
         ),
         BodyType::Graphql => body.query.clone(),
-        BodyType::Binary => Some(format!("<binary: {}>", body.path.clone().unwrap_or_default())),
+        BodyType::Binary => Some(format!(
+            "<binary: {}>",
+            body.path.clone().unwrap_or_default()
+        )),
     })
 }
 
@@ -1224,8 +1339,11 @@ mod tests {
             &transient,
             &env_values,
         );
-        let r = Interpolator { scopes: &scopes, secrets: &FakeSecrets }
-            .resolve("{{baseUrl}}|{{other}}");
+        let r = Interpolator {
+            scopes: &scopes,
+            secrets: &FakeSecrets,
+        }
+        .resolve("{{baseUrl}}|{{other}}");
         assert_eq!(r.value, "http://current|keep");
     }
 
@@ -1244,7 +1362,11 @@ mod tests {
             &transient,
             &BTreeMap::new(),
         );
-        let r = Interpolator { scopes: &scopes, secrets: &FakeSecrets }.resolve("{{baseUrl}}");
+        let r = Interpolator {
+            scopes: &scopes,
+            secrets: &FakeSecrets,
+        }
+        .resolve("{{baseUrl}}");
         assert_eq!(r.value, "http://default");
     }
 
@@ -1268,7 +1390,11 @@ mod tests {
         let scope = scopes.scopes.first().expect("env scope");
         assert!(scope.secret_names.contains("apiToken"));
         // Keychain (FakeSecrets) still wins; the override never landed.
-        let r = Interpolator { scopes: &scopes, secrets: &FakeSecrets }.resolve("{{apiToken}}");
+        let r = Interpolator {
+            scopes: &scopes,
+            secrets: &FakeSecrets,
+        }
+        .resolve("{{apiToken}}");
         assert_eq!(r.value, "fake-secret");
     }
 
@@ -1416,7 +1542,9 @@ mod tests {
     /// replies `200 {}`.
     async fn body_capture_server() -> (String, std::sync::Arc<std::sync::Mutex<String>>) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
         let port = listener.local_addr().expect("addr").port();
         let seen = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
         let seen2 = seen.clone();
@@ -1504,18 +1632,19 @@ mod tests {
         // that must never replace the structured body, which is turned into
         // the real `{"query", "variables"}` payload by `build_body`.
         let (url, seen) = body_capture_server().await;
-        send_doc(
-            &graphql_doc(
-                &url,
-                "query GetUser($id: ID!) { user(id: $id) { id } }",
-                Some(r#"{"id": "1"}"#),
-            ),
-        )
+        send_doc(&graphql_doc(
+            &url,
+            "query GetUser($id: ID!) { user(id: $id) { id } }",
+            Some(r#"{"id": "1"}"#),
+        ))
         .await;
         let raw = seen.lock().expect("lock").clone();
         let payload: serde_json::Value =
             serde_json::from_str(&sent_body(&raw)).expect("body is the JSON envelope");
-        assert_eq!(payload["query"], "query GetUser($id: ID!) { user(id: $id) { id } }");
+        assert_eq!(
+            payload["query"],
+            "query GetUser($id: ID!) { user(id: $id) { id } }"
+        );
         assert_eq!(payload["variables"]["id"], "1");
     }
 
@@ -1595,7 +1724,7 @@ mod json_body_tests {
 #[cfg(test)]
 mod resolve_doc_tests {
     use super::*;
-    use crate::model::{Body, BodyType, KV, RequestBlock, SCHEMA_VERSION};
+    use crate::model::{Body, BodyType, RequestBlock, KV, SCHEMA_VERSION};
 
     struct FakeSecrets;
     impl SecretSource for FakeSecrets {
@@ -1650,7 +1779,10 @@ mod resolve_doc_tests {
     fn resolves_env_and_request_variables_everywhere() {
         let env = env_doc(&[("baseUrl", "http://env.example")], &[("apiToken", "")]);
         let mut doc = doc_with("{{baseUrl}}/login");
-        doc.variables = Some(BTreeMap::from([("user".to_string(), "ada@example.com".to_string())]));
+        doc.variables = Some(BTreeMap::from([(
+            "user".to_string(),
+            "ada@example.com".to_string(),
+        )]));
         doc.request.params = Some(vec![KV {
             name: "flow".into(),
             value: "{{flowId}}".into(),
@@ -1706,10 +1838,16 @@ mod resolve_doc_tests {
 
         // And the generated curl carries the resolved values, not templates.
         let curl = crate::codegen::generate_code(&out, "curl").expect("curl");
-        assert!(curl.contains("http://env.example/login?flow=flow123"), "{curl}");
+        assert!(
+            curl.contains("http://env.example/login?flow=flow123"),
+            "{curl}"
+        );
         assert!(curl.contains("X-Api-Key: fake-secret"), "{curl}");
         assert!(curl.contains("Bearer fake-secret"), "{curl}");
-        assert!(curl.contains(r#""identifier": "ada@example.com""#), "{curl}");
+        assert!(
+            curl.contains(r#""identifier": "ada@example.com""#),
+            "{curl}"
+        );
         assert!(!curl.contains("{{"), "{curl}");
     }
 
@@ -1767,7 +1905,10 @@ mod resolve_doc_tests {
             &BTreeMap::new(),
             &FakeSecrets,
         );
-        assert_eq!(out.request.url, "http://env.example/users/%7B%7BuserId%7D%7D");
+        assert_eq!(
+            out.request.url,
+            "http://env.example/users/%7B%7BuserId%7D%7D"
+        );
     }
 
     #[test]

@@ -75,8 +75,13 @@ fn is_openapi(doc: &Value) -> bool {
 }
 
 fn is_postman(doc: &Value) -> bool {
-    let info = doc.get("info").or_else(|| doc.get("collection").and_then(|c| c.get("info")));
-    let schema = info.and_then(|i| i.get("schema")).and_then(|s| s.as_str()).unwrap_or("");
+    let info = doc
+        .get("info")
+        .or_else(|| doc.get("collection").and_then(|c| c.get("info")));
+    let schema = info
+        .and_then(|i| i.get("schema"))
+        .and_then(|s| s.as_str())
+        .unwrap_or("");
     schema.contains("schema.getpostman.com/json/collection/")
 }
 
@@ -90,7 +95,10 @@ fn is_insomnia(doc: &Value) -> bool {
         return doc.get("collection").map(|c| c.is_array()).unwrap_or(false);
     }
     doc.get("_type").and_then(|t| t.as_str()) == Some("export")
-        && doc.get("__export_format").and_then(|n| n.as_u64()).is_some()
+        && doc
+            .get("__export_format")
+            .and_then(|n| n.as_u64())
+            .is_some()
         && doc.get("resources").map(|r| r.is_array()).unwrap_or(false)
 }
 
@@ -125,7 +133,8 @@ fn nonempty_str(doc: &Value, key: &str) -> bool {
 /// Imports every JSON/YAML/XML file in a ZIP. A Keel `collection.yaml` is
 /// skipped so it doesn't overwrite the open workspace.
 pub fn import_zip(bytes: &[u8], root: &Path, folder: &str) -> Result<OpenApiResultDto, String> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("read zip: {e}"))?;
+    let mut archive =
+        zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("read zip: {e}"))?;
     if archive.is_empty() {
         return Err("The ZIP is empty.".into());
     }
@@ -133,7 +142,9 @@ pub fn import_zip(bytes: &[u8], root: &Path, folder: &str) -> Result<OpenApiResu
     let mut warnings = Vec::new();
     let mut skipped = 0usize;
     for index in 0..archive.len() {
-        let mut file = archive.by_index(index).map_err(|e| format!("read zip entry: {e}"))?;
+        let mut file = archive
+            .by_index(index)
+            .map_err(|e| format!("read zip entry: {e}"))?;
         if file.is_dir() {
             continue;
         }
@@ -290,7 +301,11 @@ fn kv_rows(value: Option<&Value>) -> Vec<crate::model::KV> {
                     }
                     Some(crate::model::KV {
                         name: name.to_string(),
-                        value: row.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                        value: row
+                            .get("value")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
                         enabled: true,
                         kind: row
                             .get("type")
@@ -304,7 +319,11 @@ fn kv_rows(value: Option<&Value>) -> Vec<crate::model::KV> {
         .unwrap_or_default()
 }
 
-fn import_opencollection(text: &str, root: &Path, folder: &str) -> Result<OpenApiResultDto, String> {
+fn import_opencollection(
+    text: &str,
+    root: &Path,
+    folder: &str,
+) -> Result<OpenApiResultDto, String> {
     let doc: Value = yaml_to(text).map_err(|e| format!("parse OpenCollection: {e}"))?;
     let name = doc
         .get("info")
@@ -319,7 +338,10 @@ fn import_opencollection(text: &str, root: &Path, folder: &str) -> Result<OpenAp
     walk_opencollection(
         &dest,
         root,
-        items.and_then(|i| i.as_array()).map(|a| a.as_slice()).unwrap_or(&[]),
+        items
+            .and_then(|i| i.as_array())
+            .map(|a| a.as_slice())
+            .unwrap_or(&[]),
         &mut files,
         &mut warnings,
         &mut skipped,
@@ -352,7 +374,10 @@ fn walk_opencollection(
             walk_opencollection(
                 &child,
                 root,
-                nested.and_then(|n| n.as_array()).map(|a| a.as_slice()).unwrap_or(&[]),
+                nested
+                    .and_then(|n| n.as_array())
+                    .map(|a| a.as_slice())
+                    .unwrap_or(&[]),
                 files,
                 warnings,
                 skipped,
@@ -364,7 +389,9 @@ fn walk_opencollection(
             Some(doc) => write_doc(dir, root, &doc, files)?,
             None => {
                 *skipped += 1;
-                warnings.push(format!("Skipped `{name}` — missing URL or unsupported method."));
+                warnings.push(format!(
+                    "Skipped `{name}` — missing URL or unsupported method."
+                ));
             }
         }
     }
@@ -386,7 +413,10 @@ fn import_insomnia(text: &str, root: &Path, folder: &str) -> Result<OpenApiResul
 }
 
 fn import_insomnia_v5(doc: &Value, root: &Path, folder: &str) -> Result<OpenApiResultDto, String> {
-    let name = doc.get("name").and_then(|n| n.as_str()).unwrap_or("Insomnia");
+    let name = doc
+        .get("name")
+        .and_then(|n| n.as_str())
+        .unwrap_or("Insomnia");
     let mut files = Vec::new();
     let mut warnings = Vec::new();
     let mut skipped = 0usize;
@@ -437,7 +467,9 @@ fn import_insomnia_v4(doc: &Value, root: &Path, folder: &str) -> Result<OpenApiR
         .and_then(|r| r.as_array())
         .cloned()
         .unwrap_or_default();
-    let workspace = resources.iter().find(|r| r.get("_type").and_then(|t| t.as_str()) == Some("workspace"));
+    let workspace = resources
+        .iter()
+        .find(|r| r.get("_type").and_then(|t| t.as_str()) == Some("workspace"));
     let name = workspace
         .and_then(|w| w.get("name"))
         .and_then(|n| n.as_str())
@@ -449,7 +481,9 @@ fn import_insomnia_v4(doc: &Value, root: &Path, folder: &str) -> Result<OpenApiR
 
     fn parent_path(resources: &[Value], id: &str, dest: &Path) -> std::path::PathBuf {
         let mut parts: Vec<String> = Vec::new();
-        let mut current = resources.iter().find(|r| r.get("_id").and_then(|i| i.as_str()) == Some(id));
+        let mut current = resources
+            .iter()
+            .find(|r| r.get("_id").and_then(|i| i.as_str()) == Some(id));
         let mut guard = 0;
         while let Some(node) = current {
             guard += 1;
@@ -466,17 +500,28 @@ fn import_insomnia_v4(doc: &Value, root: &Path, folder: &str) -> Result<OpenApiR
                 break;
             }
             let parent = node.get("parentId").and_then(|p| p.as_str()).unwrap_or("");
-            current = resources.iter().find(|r| r.get("_id").and_then(|i| i.as_str()) == Some(parent));
+            current = resources
+                .iter()
+                .find(|r| r.get("_id").and_then(|i| i.as_str()) == Some(parent));
         }
-        parts.iter().rev().fold(dest.to_path_buf(), |acc, part| acc.join(part))
+        parts
+            .iter()
+            .rev()
+            .fold(dest.to_path_buf(), |acc, part| acc.join(part))
     }
 
     for resource in &resources {
         if resource.get("_type").and_then(|t| t.as_str()) != Some("request") {
             continue;
         }
-        let name = resource.get("name").and_then(|n| n.as_str()).unwrap_or("Request");
-        let parent = resource.get("parentId").and_then(|p| p.as_str()).unwrap_or("");
+        let name = resource
+            .get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or("Request");
+        let parent = resource
+            .get("parentId")
+            .and_then(|p| p.as_str())
+            .unwrap_or("");
         let dir = parent_path(&resources, parent, &dest);
         if let Err(err) = std::fs::create_dir_all(&dir) {
             warnings.push(format!("Skipped `{name}`: {err}"));
@@ -500,7 +545,11 @@ fn import_insomnia_v4(doc: &Value, root: &Path, folder: &str) -> Result<OpenApiR
 
 fn insomnia_request(name: &str, item: &Value) -> Option<RequestDoc> {
     let method = method_of(item.get("method").and_then(|m| m.as_str()).unwrap_or("GET"))?;
-    let url = item.get("url").and_then(|u| u.as_str()).unwrap_or("").to_string();
+    let url = item
+        .get("url")
+        .and_then(|u| u.as_str())
+        .unwrap_or("")
+        .to_string();
     if url.is_empty() && item.get("body").is_none() {
         return None;
     }
@@ -528,8 +577,16 @@ fn insomnia_request(name: &str, item: &Value) -> Option<RequestDoc> {
         request: RequestBlock {
             method,
             url,
-            params: if params.is_empty() { None } else { Some(params) },
-            headers: if headers.is_empty() { None } else { Some(headers) },
+            params: if params.is_empty() {
+                None
+            } else {
+                Some(params)
+            },
+            headers: if headers.is_empty() {
+                None
+            } else {
+                Some(headers)
+            },
             path_params: None,
             body,
         },
@@ -542,7 +599,9 @@ fn insomnia_request(name: &str, item: &Value) -> Option<RequestDoc> {
 
 fn insomnia_body(body: Option<&Value>) -> Option<Body> {
     let body = body?;
-    if body.is_null() || (body.is_object() && body.as_object().map(|o| o.is_empty()).unwrap_or(false)) {
+    if body.is_null()
+        || (body.is_object() && body.as_object().map(|o| o.is_empty()).unwrap_or(false))
+    {
         return None;
     }
     let mime = body.get("mimeType").and_then(|m| m.as_str()).unwrap_or("");
@@ -583,7 +642,12 @@ fn simple_request(name: &str, request: &Value) -> Option<RequestDoc> {
     let url = request
         .get("url")
         .and_then(|u| u.as_str())
-        .or_else(|| request.get("http").and_then(|h| h.get("url")).and_then(|u| u.as_str()))
+        .or_else(|| {
+            request
+                .get("http")
+                .and_then(|h| h.get("url"))
+                .and_then(|u| u.as_str())
+        })
         .unwrap_or("")
         .to_string();
     if url.is_empty() {
@@ -645,7 +709,12 @@ fn unique_dir(dir: &Path, stem: &str) -> std::path::PathBuf {
     candidate
 }
 
-fn write_doc(dir: &Path, root: &Path, doc: &RequestDoc, files: &mut Vec<String>) -> Result<(), String> {
+fn write_doc(
+    dir: &Path,
+    root: &Path,
+    doc: &RequestDoc,
+    files: &mut Vec<String>,
+) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let target = workspace::unique_file(dir, &slugify(&doc.name));
     std::fs::write(&target, yaml_of(doc)?).map_err(|e| e.to_string())?;
@@ -743,7 +812,9 @@ mod tests {
             SourceKind::Keel
         );
         assert_eq!(
-            detect_text(r#"<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"></wsdl:definitions>"#),
+            detect_text(
+                r#"<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"></wsdl:definitions>"#
+            ),
             SourceKind::Wsdl
         );
         assert_eq!(detect_text("hello"), SourceKind::Unknown);
@@ -754,7 +825,9 @@ mod tests {
         assert!(is_git_repository_url("https://github.com/user/repo"));
         assert!(is_git_repository_url("https://github.com/user/repo.git"));
         assert!(is_git_repository_url("git@github.com:user/repo.git"));
-        assert!(!is_git_repository_url("https://petstore.swagger.io/v2/swagger.json"));
+        assert!(!is_git_repository_url(
+            "https://petstore.swagger.io/v2/swagger.json"
+        ));
         assert!(!is_git_repository_url("https://example.com"));
         assert!(!is_git_repository_url("not a url"));
     }
@@ -781,9 +854,24 @@ mod tests {
         }"#;
         let (_dir, root, result) = imported(text);
         assert_eq!(result.files.len(), 2, "{:?}", result.files);
-        assert!(result.files.iter().any(|f| f.contains("pets/auth/login.yaml")), "{:?}", result.files);
-        assert!(result.files.iter().any(|f| f.contains("pets/list.yaml")), "{:?}", result.files);
-        let login = result.files.iter().find(|f| f.contains("login.yaml")).unwrap();
+        assert!(
+            result
+                .files
+                .iter()
+                .any(|f| f.contains("pets/auth/login.yaml")),
+            "{:?}",
+            result.files
+        );
+        assert!(
+            result.files.iter().any(|f| f.contains("pets/list.yaml")),
+            "{:?}",
+            result.files
+        );
+        let login = result
+            .files
+            .iter()
+            .find(|f| f.contains("login.yaml"))
+            .unwrap();
         let saved = std::fs::read_to_string(root.join(login)).expect("read");
         assert!(saved.contains("POST"));
         assert!(saved.contains("{{baseUrl}}/login"));
@@ -802,7 +890,11 @@ mod tests {
         }"#;
         let (_dir, root, result) = imported(text);
         assert_eq!(result.files.len(), 1, "{:?}", result.files);
-        assert!(result.files[0].contains("shop/catalog/get-item.yaml"), "{}", result.files[0]);
+        assert!(
+            result.files[0].contains("shop/catalog/get-item.yaml"),
+            "{}",
+            result.files[0]
+        );
         let saved = std::fs::read_to_string(root.join(&result.files[0])).expect("read");
         assert!(saved.contains("GET"));
         assert!(saved.contains("https://example.com/items/1"));
@@ -825,7 +917,11 @@ mod tests {
         }"#;
         let result = import_text(text, &root, "").expect("import");
         assert_eq!(result.files.len(), 1, "{:?}", result.files);
-        assert!(result.files[0].contains("demo/auth/login.yaml"), "{}", result.files[0]);
+        assert!(
+            result.files[0].contains("demo/auth/login.yaml"),
+            "{}",
+            result.files[0]
+        );
         let saved = std::fs::read_to_string(root.join(&result.files[0])).expect("read");
         assert!(saved.contains("POST"));
         assert!(saved.contains("{{baseUrl}}/login"));

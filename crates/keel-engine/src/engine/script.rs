@@ -48,7 +48,6 @@ impl ScriptValue {
             ScriptValue::Null => String::new(),
         }
     }
-
 }
 
 #[derive(Debug, Default, Clone)]
@@ -258,14 +257,16 @@ fn eval_call(
                 .unwrap_or(ScriptValue::Null))
         }
         "status" => {
-            let ctx = ctx.ok_or_else(|| "status() is only available in post-response".to_string())?;
+            let ctx =
+                ctx.ok_or_else(|| "status() is only available in post-response".to_string())?;
             Ok(ctx
                 .status
                 .map(|s| ScriptValue::Num(s as f64))
                 .unwrap_or(ScriptValue::Null))
         }
         "header" => {
-            let ctx = ctx.ok_or_else(|| "header() is only available in post-response".to_string())?;
+            let ctx =
+                ctx.ok_or_else(|| "header() is only available in post-response".to_string())?;
             let name = arg_str(&call.args, 0, "header(name)")?;
             Ok(ctx
                 .headers
@@ -345,7 +346,9 @@ pub fn run(
                 continue;
             }
             let mut parser = Parser::new(stmt);
-            let call = parser.parse_call_line().map_err(|e| ScriptError::At(i + 1, e).to_string())?;
+            let call = parser
+                .parse_call_line()
+                .map_err(|e| ScriptError::At(i + 1, e).to_string())?;
             eval_call(&call, ctx, transient, &mut out)
                 .map_err(|e| ScriptError::At(i + 1, e).to_string())?;
         }
@@ -421,7 +424,10 @@ set("name", "ada")
     #[test]
     fn json_path_navigation() {
         let v = serde_json::json!({"data": {"items": [{"id": 7}]}});
-        assert_eq!(json_path(&v, "data.items.0.id"), Some(&Value::Number(7.into())));
+        assert_eq!(
+            json_path(&v, "data.items.0.id"),
+            Some(&Value::Number(7.into()))
+        );
         assert_eq!(json_path(&v, "data.missing"), None);
     }
 

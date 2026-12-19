@@ -89,16 +89,24 @@ pub fn status(root: &Path) -> Result<GitStatusDto, String> {
         let s = entry.status();
         let path = entry
             .head_to_index()
-            .and_then(|d| d.new_file().path().map(|p| p.to_string_lossy().into_owned()))
-            .or_else(|| {
-                entry
-                    .index_to_workdir()
-                    .and_then(|d| d.new_file().path().map(|p| p.to_string_lossy().into_owned()))
+            .and_then(|d| {
+                d.new_file()
+                    .path()
+                    .map(|p| p.to_string_lossy().into_owned())
             })
             .or_else(|| {
-                entry
-                    .head_to_index()
-                    .and_then(|d| d.old_file().path().map(|p| p.to_string_lossy().into_owned()))
+                entry.index_to_workdir().and_then(|d| {
+                    d.new_file()
+                        .path()
+                        .map(|p| p.to_string_lossy().into_owned())
+                })
+            })
+            .or_else(|| {
+                entry.head_to_index().and_then(|d| {
+                    d.old_file()
+                        .path()
+                        .map(|p| p.to_string_lossy().into_owned())
+                })
             })
             .unwrap_or_default();
         if path.is_empty() {
@@ -247,7 +255,10 @@ pub fn discard(root: &Path) -> Result<(), String> {
 
     let staged = |s: Status| {
         s.intersects(
-            Status::INDEX_NEW | Status::INDEX_MODIFIED | Status::INDEX_DELETED | Status::INDEX_RENAMED,
+            Status::INDEX_NEW
+                | Status::INDEX_MODIFIED
+                | Status::INDEX_DELETED
+                | Status::INDEX_RENAMED,
         )
     };
     let mut untracked: Vec<String> = Vec::new();
@@ -309,7 +320,10 @@ pub fn commit(root: &Path, message: &str) -> Result<String, String> {
             let diff = repo
                 .diff_tree_to_index(Some(&head_tree), Some(&index), None)
                 .map_err(|e| e.to_string())?;
-            if diff.stats().map(|s| s.files_changed() == 0).unwrap_or(false)
+            if diff
+                .stats()
+                .map(|s| s.files_changed() == 0)
+                .unwrap_or(false)
                 && diff.deltas().len() == 0
             {
                 return Err("Nothing staged to commit".into());
@@ -328,10 +342,14 @@ pub fn commit(root: &Path, message: &str) -> Result<String, String> {
 pub fn log(root: &Path, limit: usize) -> Result<Vec<GitCommitDto>, String> {
     let repo = open(root)?;
     let head = repo.head().map_err(|e| format!("no commits yet ({e})"))?;
-    let oid = head.target().ok_or_else(|| "HEAD has no target".to_string())?;
+    let oid = head
+        .target()
+        .ok_or_else(|| "HEAD has no target".to_string())?;
     let mut revwalk = repo.revwalk().map_err(|e| e.to_string())?;
     revwalk.push(oid).map_err(|e| e.to_string())?;
-    revwalk.set_sorting(git2::Sort::TIME).map_err(|e| e.to_string())?;
+    revwalk
+        .set_sorting(git2::Sort::TIME)
+        .map_err(|e| e.to_string())?;
 
     let mut out = Vec::new();
     for oid in revwalk.take(limit) {
@@ -412,7 +430,9 @@ pub fn branches(root: &Path) -> Result<Vec<String>, String> {
     let repo = open(root)?;
     let current = current_branch(&repo);
     let mut names = Vec::new();
-    let iter = repo.branches(Some(git2::BranchType::Local)).map_err(|e| e.to_string())?;
+    let iter = repo
+        .branches(Some(git2::BranchType::Local))
+        .map_err(|e| e.to_string())?;
     for branch in iter {
         let (branch, _) = branch.map_err(|e| e.to_string())?;
         if let Some(name) = branch.name().map_err(|e| e.to_string())? {
@@ -497,7 +517,9 @@ pub fn set_remote(root: &Path, url: &str) -> Result<(), String> {
     let repo = open(root)?;
     if repo.find_remote("origin").is_ok() {
         drop(repo);
-        open(root)?.remote_set_url("origin", url).map_err(|e| e.to_string())
+        open(root)?
+            .remote_set_url("origin", url)
+            .map_err(|e| e.to_string())
     } else {
         repo.remote("origin", url).map_err(|e| e.to_string())?;
         Ok(())
@@ -513,7 +535,8 @@ pub fn pull(root: &Path) -> Result<String, String> {
     let repo = open(root)?;
     repo.find_remote("origin")
         .map_err(|_| "no remote `origin` — set one first".to_string())?;
-    let branch = current_branch(&repo).ok_or_else(|| "detached HEAD, nothing to pull".to_string())?;
+    let branch =
+        current_branch(&repo).ok_or_else(|| "detached HEAD, nothing to pull".to_string())?;
     git_cli(root, &["pull", "--ff-only", "origin", &branch])
 }
 
@@ -522,7 +545,8 @@ pub fn push(root: &Path) -> Result<String, String> {
     let repo = open(root)?;
     repo.find_remote("origin")
         .map_err(|_| "no remote `origin` — set one first".to_string())?;
-    let branch = current_branch(&repo).ok_or_else(|| "detached HEAD, nothing to push".to_string())?;
+    let branch =
+        current_branch(&repo).ok_or_else(|| "detached HEAD, nothing to push".to_string())?;
     git_cli(root, &["push", "-u", "origin", &branch])
 }
 
@@ -622,10 +646,7 @@ pub fn staged_diff(root: &Path) -> Result<String, String> {
 
 pub fn diff_file(root: &Path, path: &str) -> Result<String, String> {
     let repo = open(root)?;
-    let head_tree = repo
-        .head()
-        .ok()
-        .and_then(|h| h.peel_to_tree().ok());
+    let head_tree = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
     let mut diff_opts = git2::DiffOptions::new();
     diff_opts.pathspec(path);
     let diff = repo
@@ -658,10 +679,7 @@ pub fn diff_commit(root: &Path, oid: &str) -> Result<String, String> {
         .find_commit(oid)
         .map_err(|e| format!("commit not found: {e}"))?;
     let tree = commit.tree().map_err(|e| e.to_string())?;
-    let parent_tree = commit
-        .parent(0)
-        .ok()
-        .and_then(|p| p.tree().ok());
+    let parent_tree = commit.parent(0).ok().and_then(|p| p.tree().ok());
     let diff = repo
         .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), None)
         .map_err(|e| e.to_string())?;
@@ -697,12 +715,18 @@ mod tests {
     fn init_commit_log_cycle() {
         let dir = TempDir::new().expect("dir");
         let root = dir.path();
-        write(&root.join("collection.yaml"), "schemaVersion: \"1\"\nname: t\n");
+        write(
+            &root.join("collection.yaml"),
+            "schemaVersion: \"1\"\nname: t\n",
+        );
         init(root).expect("init");
 
         let st = status(root).expect("status");
         assert!(st.has_repo);
-        assert!(st.entries.iter().any(|e| e.path.contains("collection.yaml")));
+        assert!(st
+            .entries
+            .iter()
+            .any(|e| e.path.contains("collection.yaml")));
 
         stage(root, None).expect("stage");
         let oid = commit(root, "initial").expect("commit");
@@ -714,11 +738,17 @@ mod tests {
 
         write(&root.join("users/get-user.yaml"), "name: Get User\n");
         let st = status(root).expect("status");
-        assert!(st.entries.iter().any(|e| e.path == "users/get-user.yaml" && !e.staged));
+        assert!(st
+            .entries
+            .iter()
+            .any(|e| e.path == "users/get-user.yaml" && !e.staged));
 
         stage(root, Some(&["users/get-user.yaml".to_string()])).expect("stage");
         let st = status(root).expect("status");
-        assert!(st.entries.iter().any(|e| e.path == "users/get-user.yaml" && e.staged));
+        assert!(st
+            .entries
+            .iter()
+            .any(|e| e.path == "users/get-user.yaml" && e.staged));
 
         commit(root, "add user").expect("commit2");
         assert_eq!(log(root, 10).expect("log").len(), 2);
@@ -769,7 +799,11 @@ mod tests {
         commit(root, "c1").expect("commit");
         write(&root.join("a.yaml"), "two");
         stage(root, Some(&["a.yaml".to_string()])).expect("stage2");
-        assert!(status(root).expect("status").entries.iter().any(|e| e.path == "a.yaml" && e.staged));
+        assert!(status(root)
+            .expect("status")
+            .entries
+            .iter()
+            .any(|e| e.path == "a.yaml" && e.staged));
         unstage(root, Some(&["a.yaml".to_string()])).expect("unstage");
         let st = status(root).expect("status");
         assert!(st.entries.iter().any(|e| e.path == "a.yaml" && !e.staged));
@@ -816,7 +850,9 @@ mod tests {
 
         let st = status(root).expect("status");
         assert!(
-            st.entries.iter().any(|e| e.path == "staged.yaml" && e.staged),
+            st.entries
+                .iter()
+                .any(|e| e.path == "staged.yaml" && e.staged),
             "staged entry must survive: {:?}",
             st.entries
         );
@@ -866,7 +902,10 @@ mod tests {
 
         set_remote(root, "https://example.com/api.git").expect("set");
         let st = status(root).expect("status");
-        assert_eq!(st.remote_url.as_deref(), Some("https://example.com/api.git"));
+        assert_eq!(
+            st.remote_url.as_deref(),
+            Some("https://example.com/api.git")
+        );
         assert!(st.ahead.is_none(), "no upstream yet");
 
         set_remote(root, "git@github.com:me/api.git").expect("update");
@@ -900,8 +939,7 @@ mod tests {
         git_cli(root, &["config", "user.name", "keel"]).expect("name");
         git_cli(root, &["config", "core.autocrlf", "false"]).expect("autocrlf");
         commit_all(root, "base");
-        let base = git_cli(root, &["rev-parse", "--abbrev-ref", "HEAD"])
-            .expect("base branch");
+        let base = git_cli(root, &["rev-parse", "--abbrev-ref", "HEAD"]).expect("base branch");
         let base = base.trim();
         // Branch changes the line; the base branch changes the same line.
         git_cli(root, &["checkout", "-b", "feature"]).expect("branch");
@@ -935,7 +973,11 @@ mod tests {
         );
         // The path is now staged, and no longer conflicted.
         let st = status(root).expect("status");
-        let entry = st.entries.iter().find(|e| e.path == "a.yaml").expect("entry");
+        let entry = st
+            .entries
+            .iter()
+            .find(|e| e.path == "a.yaml")
+            .expect("entry");
         assert_ne!(entry.status, "conflicted");
         assert!(entry.staged);
     }

@@ -117,15 +117,15 @@ pub fn parse_curl(input: &str) -> Result<CurlParts, String> {
             }
             continue;
         }
-        let mut value = || -> Option<String> {
-            inline_val.clone().or_else(|| it.next().cloned())
-        };
+        let mut value = || -> Option<String> { inline_val.clone().or_else(|| it.next().cloned()) };
         match flag.as_str() {
             "X" | "request" => parts.method = value().map(|v| v.to_uppercase()),
             "H" | "header" => {
                 if let Some(v) = value() {
                     if let Some((k, hv)) = v.split_once(':') {
-                        parts.headers.push((k.trim().to_string(), hv.trim().to_string()));
+                        parts
+                            .headers
+                            .push((k.trim().to_string(), hv.trim().to_string()));
                     }
                 }
             }
@@ -139,7 +139,9 @@ pub fn parse_curl(input: &str) -> Result<CurlParts, String> {
                     parts
                         .headers
                         .push(("Content-Type".into(), "application/json".into()));
-                    parts.headers.push(("Accept".into(), "application/json".into()));
+                    parts
+                        .headers
+                        .push(("Accept".into(), "application/json".into()));
                     parts.data.push(v);
                 }
             }
@@ -174,8 +176,8 @@ pub fn parse_curl(input: &str) -> Result<CurlParts, String> {
             "url" => parts.url = value(),
             "I" | "head" => parts.head_only = true,
             // Ignored-but-harmless flags that take a value — consume it.
-            "x" | "proxy" | "noproxy" | "o" | "output" | "m" | "max-time"
-            | "connect-timeout" | "retry" => {
+            "x" | "proxy" | "noproxy" | "o" | "output" | "m" | "max-time" | "connect-timeout"
+            | "retry" => {
                 let _ = value();
             }
             _ if is_bool_flag(&flag) => {
@@ -204,19 +206,31 @@ fn is_bool_flag(flag: &str) -> bool {
     matches!(
         flag,
         "s" | "silent"
-            | "k" | "insecure"
-            | "L" | "location"
+            | "k"
+            | "insecure"
+            | "L"
+            | "location"
             | "compressed"
-            | "i" | "include"
-            | "v" | "verbose"
-            | "N" | "no-buffer"
-            | "g" | "globoff"
-            | "S" | "show-error"
-            | "f" | "fail"
-            | "4" | "ipv4"
-            | "6" | "ipv6"
-            | "O" | "remote-name"
-            | "http1.1" | "http2"
+            | "i"
+            | "include"
+            | "v"
+            | "verbose"
+            | "N"
+            | "no-buffer"
+            | "g"
+            | "globoff"
+            | "S"
+            | "show-error"
+            | "f"
+            | "fail"
+            | "4"
+            | "ipv4"
+            | "6"
+            | "ipv6"
+            | "O"
+            | "remote-name"
+            | "http1.1"
+            | "http2"
             | "no-progress-meter"
             | "fail-with-body"
             | "path-as-is"
@@ -286,7 +300,10 @@ pub fn curl_to_request(input: &str, name_hint: Option<String>) -> Result<Request
                     .iter()
                     .map(|(k, v)| KV {
                         name: k.clone(),
-                        value: v.strip_prefix('@').map(|p| p.to_string()).unwrap_or_else(|| v.clone()),
+                        value: v
+                            .strip_prefix('@')
+                            .map(|p| p.to_string())
+                            .unwrap_or_else(|| v.clone()),
                         enabled: true,
                         kind: v.starts_with('@').then(|| "file".to_string()),
                     })
@@ -311,7 +328,11 @@ pub fn curl_to_request(input: &str, name_hint: Option<String>) -> Result<Request
             // what a re-exported request actually sends.
             (BodyType::Json, Some(joined.clone()), None)
         } else if is_form {
-            (BodyType::FormUrlencoded, None, Some(parse_form_pairs(&joined)))
+            (
+                BodyType::FormUrlencoded,
+                None,
+                Some(parse_form_pairs(&joined)),
+            )
         } else {
             (BodyType::Text, Some(joined.clone()), None)
         };
@@ -325,22 +346,22 @@ pub fn curl_to_request(input: &str, name_hint: Option<String>) -> Result<Request
         None
     };
 
-    let auth: Option<Auth> = parts
-        .basic
-        .clone()
-        .map(|(user, pass)| Auth {
-            auth_type: AuthType::Basic,
-            username: Some(user),
-            password: Some(pass),
-            ..Auth::default()
-        });
+    let auth: Option<Auth> = parts.basic.clone().map(|(user, pass)| Auth {
+        auth_type: AuthType::Basic,
+        username: Some(user),
+        password: Some(pass),
+        ..Auth::default()
+    });
 
     let name = name_hint.unwrap_or_else(|| display_name(&method, &url));
     let method = parse_method(&method)?;
 
     // Split `?a=b&c=d` into params rows when present.
     let (url_base, params) = match url.split_once('?') {
-        Some((_base, _query)) => (url[..url.find('?').expect("split")].to_string(), split_url_params(Some(url.as_str()))),
+        Some((_base, _query)) => (
+            url[..url.find('?').expect("split")].to_string(),
+            split_url_params(Some(url.as_str())),
+        ),
         None => (url.clone(), None),
     };
 
@@ -410,7 +431,8 @@ fn looks_like_form_pairs(data: &str) -> bool {
     if t.is_empty() || !t.contains('=') || t.contains(['{', '[', '"', '<']) {
         return false;
     }
-    t.split('&').all(|pair| pair.is_empty() || pair.contains('='))
+    t.split('&')
+        .all(|pair| pair.is_empty() || pair.contains('='))
 }
 
 fn parse_method(m: &str) -> Result<HttpMethod, String> {
@@ -484,8 +506,14 @@ mod tests {
         let body = doc.request.body.expect("body");
         assert_eq!(body.body_type, BodyType::Json);
         let content = body.content.expect("content");
-        assert!(content.contains(r#""identifier": "{{USERNAME}}""#), "{content}");
-        assert!(content.contains(r#""password": "{{PASSWORD}}""#), "{content}");
+        assert!(
+            content.contains(r#""identifier": "{{USERNAME}}""#),
+            "{content}"
+        );
+        assert!(
+            content.contains(r#""password": "{{PASSWORD}}""#),
+            "{content}"
+        );
     }
 
     #[test]
@@ -509,10 +537,18 @@ mod tests {
         assert_eq!(doc.request.method, HttpMethod::POST);
         let body = doc.request.body.expect("body");
         assert_eq!(body.body_type, BodyType::Json);
-        assert!(body.content.as_ref().expect("content").contains("\"name\": \"Ada\""));
+        assert!(body
+            .content
+            .as_ref()
+            .expect("content")
+            .contains("\"name\": \"Ada\""));
         let headers = doc.request.headers.expect("headers");
-        assert!(headers.iter().any(|h| h.name == "Authorization" && h.value == "Bearer t0k3n"));
-        assert!(!headers.iter().any(|h| h.name.eq_ignore_ascii_case("content-type")));
+        assert!(headers
+            .iter()
+            .any(|h| h.name == "Authorization" && h.value == "Bearer t0k3n"));
+        assert!(!headers
+            .iter()
+            .any(|h| h.name.eq_ignore_ascii_case("content-type")));
     }
 
     #[test]
@@ -588,7 +624,8 @@ mod tests {
 
     #[test]
     fn combined_short_bool_flags() {
-        let doc = curl_to_request("curl -skL https://api.example.com/x -H 'a: b'", None).expect("ok");
+        let doc =
+            curl_to_request("curl -skL https://api.example.com/x -H 'a: b'", None).expect("ok");
         assert_eq!(doc.request.url, "https://api.example.com/x");
         let headers = doc.request.headers.expect("headers");
         assert!(headers.iter().any(|h| h.name == "a" && h.value == "b"));
@@ -596,11 +633,8 @@ mod tests {
 
     #[test]
     fn silent_flag_with_post_data() {
-        let doc = curl_to_request(
-            "curl -s -X POST https://api.example.com/x -d 'x=1'",
-            None,
-        )
-        .expect("ok");
+        let doc = curl_to_request("curl -s -X POST https://api.example.com/x -d 'x=1'", None)
+            .expect("ok");
         assert_eq!(doc.request.method, HttpMethod::POST);
         assert_eq!(doc.request.url, "https://api.example.com/x");
         let body = doc.request.body.expect("body");
@@ -614,17 +648,20 @@ mod tests {
     fn data_without_content_type_is_form_urlencoded() {
         // Real curl sends `application/x-www-form-urlencoded` for `-d` when
         // no Content-Type is given, so these must import as form bodies.
-        let doc = curl_to_request(
-            "curl -X POST https://api.example.com/x -d 'a=1&b=2'",
-            None,
-        )
-        .expect("ok");
+        let doc = curl_to_request("curl -X POST https://api.example.com/x -d 'a=1&b=2'", None)
+            .expect("ok");
         let body = doc.request.body.expect("body");
         assert_eq!(body.body_type, BodyType::FormUrlencoded);
         let items = body.items.expect("items");
         assert_eq!(items.len(), 2);
-        assert_eq!((items[0].name.as_str(), items[0].value.as_str()), ("a", "1"));
-        assert_eq!((items[1].name.as_str(), items[1].value.as_str()), ("b", "2"));
+        assert_eq!(
+            (items[0].name.as_str(), items[0].value.as_str()),
+            ("a", "1")
+        );
+        assert_eq!(
+            (items[1].name.as_str(), items[1].value.as_str()),
+            ("b", "2")
+        );
 
         // Values with spaces survive as a single field.
         let doc = curl_to_request(

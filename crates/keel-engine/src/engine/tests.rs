@@ -37,12 +37,16 @@ pub fn resolve_expression(expr: &str, ctx: &ResponseCtx) -> Result<Value, String
                 .map(|(a, b)| (a, Some(b)))
                 .unwrap_or((rest, None));
             match prop {
-                "status" => Ok(ctx.status.map(|s| Value::Number(Number::from(s))).unwrap_or(Value::Null)),
+                "status" => Ok(ctx
+                    .status
+                    .map(|s| Value::Number(Number::from(s)))
+                    .unwrap_or(Value::Null)),
                 "time" => Ok(json_num(ctx.time_ms)),
                 "size" => Ok(json_num(ctx.size as f64)),
                 "body" => Ok(Value::String(ctx.body.clone().unwrap_or_default())),
                 "headers" => {
-                    let name = tail.ok_or_else(|| "expected `response.headers.<name>`".to_string())?;
+                    let name =
+                        tail.ok_or_else(|| "expected `response.headers.<name>`".to_string())?;
                     Ok(ctx
                         .headers
                         .iter()
@@ -51,7 +55,8 @@ pub fn resolve_expression(expr: &str, ctx: &ResponseCtx) -> Result<Value, String
                         .unwrap_or(Value::Null))
                 }
                 "cookies" => {
-                    let name = tail.ok_or_else(|| "expected `response.cookies.<name>`".to_string())?;
+                    let name =
+                        tail.ok_or_else(|| "expected `response.cookies.<name>`".to_string())?;
                     Ok(ctx
                         .cookies
                         .iter()
@@ -71,7 +76,9 @@ pub fn resolve_expression(expr: &str, ctx: &ResponseCtx) -> Result<Value, String
                 other => Err(format!("unknown response property `{other}`")),
             }
         }
-        other => Err(format!("expressions must start with `response`, got `{other}`")),
+        other => Err(format!(
+            "expressions must start with `response`, got `{other}`"
+        )),
     }
 }
 
@@ -160,8 +167,7 @@ fn compare(matcher: &str, expected: &Value, actual: &Value) -> Result<bool, Stri
             let pattern = expected
                 .as_str()
                 .ok_or_else(|| "`toMatch` expects a string pattern".to_string())?;
-            let re = regex::Regex::new(pattern)
-                .map_err(|e| format!("invalid regex: {e}"))?;
+            let re = regex::Regex::new(pattern).map_err(|e| format!("invalid regex: {e}"))?;
             re.is_match(&stringify(actual))
         }
         "toBeType" => {
@@ -176,8 +182,8 @@ fn compare(matcher: &str, expected: &Value, actual: &Value) -> Result<bool, Stri
             }
         }
         "toHaveLength" => {
-            let want = numeric(expected)
-                .ok_or_else(|| "`toHaveLength` expects a number".to_string())?;
+            let want =
+                numeric(expected).ok_or_else(|| "`toHaveLength` expects a number".to_string())?;
             length(actual).map(|l| l as f64 == want).unwrap_or(false)
         }
         "toBeGreaterThan" => {
@@ -186,8 +192,8 @@ fn compare(matcher: &str, expected: &Value, actual: &Value) -> Result<bool, Stri
             numeric(actual).map(|a| a > want).unwrap_or(false)
         }
         "toBeLessThan" => {
-            let want = numeric(expected)
-                .ok_or_else(|| "`toBeLessThan` expects a number".to_string())?;
+            let want =
+                numeric(expected).ok_or_else(|| "`toBeLessThan` expects a number".to_string())?;
             numeric(actual).map(|a| a < want).unwrap_or(false)
         }
         "toBeTruthy" => truthy(actual),
@@ -277,7 +283,11 @@ mod tests {
     #[test]
     fn header_case_insensitive() {
         let results = run_tests(
-            &[assert1("response.headers.content-type", "toBe", Value::from("application/json"))],
+            &[assert1(
+                "response.headers.content-type",
+                "toBe",
+                Value::from("application/json"),
+            )],
             &ctx(),
         );
         assert!(results[0].passed);
@@ -302,7 +312,11 @@ mod tests {
         let results = run_tests(
             &[
                 assert1("response.headers.x-trace", "toContain", Value::from("abc")),
-                assert1("response.headers.x-trace", "toMatch", Value::from(r"^abc\d+$")),
+                assert1(
+                    "response.headers.x-trace",
+                    "toMatch",
+                    Value::from(r"^abc\d+$"),
+                ),
                 assert1("response.body", "toContain", Value::from("items")),
             ],
             &ctx(),
@@ -314,7 +328,11 @@ mod tests {
     fn deep_equality() {
         let results = run_tests(
             &[
-                assert1("response.json.data", "toEqual", serde_json::json!({"items":[{"id":1},{"id":2}]})),
+                assert1(
+                    "response.json.data",
+                    "toEqual",
+                    serde_json::json!({"items":[{"id":1},{"id":2}]}),
+                ),
                 assert1("response.json.count", "toEqual", Value::from(2.0)),
             ],
             &ctx(),
@@ -346,10 +364,7 @@ mod tests {
 
     #[test]
     fn unknown_expression_fails() {
-        let results = run_tests(
-            &[assert1("response.nope", "toBe", Value::from(1))],
-            &ctx(),
-        );
+        let results = run_tests(&[assert1("response.nope", "toBe", Value::from(1))], &ctx());
         assert!(!results[0].passed);
         assert!(results[0].message.is_some());
     }
@@ -357,7 +372,10 @@ mod tests {
     #[test]
     fn no_matcher_means_truthy() {
         let results = run_tests(
-            &[TestAssertion { expect: "response.status".into(), matcher: BTreeMap::new() }],
+            &[TestAssertion {
+                expect: "response.status".into(),
+                matcher: BTreeMap::new(),
+            }],
             &ctx(),
         );
         assert!(results[0].passed);

@@ -67,8 +67,14 @@ pub fn import_postman(
             "Collection-level auth `{kind}` not imported — apply it in collection/folder settings."
         ));
     }
-    if doc.get("event").and_then(|e| e.as_array()).map(|a| !a.is_empty()).unwrap_or(false) {
-        warnings.push("Collection-level scripts not imported (kept in the source file only).".into());
+    if doc
+        .get("event")
+        .and_then(|e| e.as_array())
+        .map(|a| !a.is_empty())
+        .unwrap_or(false)
+    {
+        warnings
+            .push("Collection-level scripts not imported (kept in the source file only).".into());
     }
 
     // Collection variable[] → one environment file (merged if it exists).
@@ -138,10 +144,7 @@ pub fn looks_like_postman_environment(doc: &Value) -> bool {
 /// Imports a Postman **environment** export into `environments/<slug>.yaml`.
 /// `type: "secret"` values are pushed to the OS keychain (Keel keeps only
 /// names in YAML); `enabled: false` values are imported but reported.
-pub fn import_postman_environment(
-    source: &Path,
-    root: &Path,
-) -> Result<OpenApiResultDto, String> {
+pub fn import_postman_environment(source: &Path, root: &Path) -> Result<OpenApiResultDto, String> {
     let text = std::fs::read_to_string(source).map_err(|e| format!("read file: {e}"))?;
     let doc: Value =
         serde_json::from_str(&text).map_err(|e| format!("parse Postman environment: {e}"))?;
@@ -235,7 +238,9 @@ fn upsert_environment(
         .unwrap_or(EnvDoc {
             schema_version: SCHEMA_VERSION.into(),
             name: display_name.to_string(),
-            description: Some(format!("Imported from Postman environment `{display_name}`")),
+            description: Some(format!(
+                "Imported from Postman environment `{display_name}`"
+            )),
             variables: None,
             secrets: None,
         });
@@ -265,7 +270,10 @@ fn walk_items(
     for item in items {
         if item.get("item").and_then(|i| i.as_array()).is_some() {
             // Folder: item without a request.
-            let name = item.get("name").and_then(|n| n.as_str()).unwrap_or("folder");
+            let name = item
+                .get("name")
+                .and_then(|n| n.as_str())
+                .unwrap_or("folder");
             let folder = unique_dir(dir, &slugify(name));
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
 
@@ -287,7 +295,11 @@ fn walk_items(
                 workspace::save_folder(&folder, &folder_doc)?;
             }
 
-            let children = item.get("item").and_then(|i| i.as_array()).cloned().unwrap_or_default();
+            let children = item
+                .get("item")
+                .and_then(|i| i.as_array())
+                .cloned()
+                .unwrap_or_default();
             walk_items(root, &folder, &children, files, warnings, skipped, examples)?;
         } else if item.get("request").is_some() {
             import_request(root, dir, item, files, warnings, skipped, examples)?;
@@ -348,7 +360,9 @@ fn import_request(
         "TRACE" => HttpMethod::TRACE,
         other => {
             *skipped += 1;
-            warnings.push(format!("Skipped request `{name}`: unsupported method `{other}`."));
+            warnings.push(format!(
+                "Skipped request `{name}`: unsupported method `{other}`."
+            ));
             return Ok(());
         }
     };
@@ -368,7 +382,9 @@ fn import_request(
         .get("body")
         .and_then(|b| map_body(b, &name, warnings));
 
-    let auth = request.get("auth").and_then(|a| map_auth(a, &name, warnings));
+    let auth = request
+        .get("auth")
+        .and_then(|a| map_auth(a, &name, warnings));
 
     let scripts = map_events(item.get("event"), &name, warnings);
 
@@ -388,9 +404,21 @@ fn import_request(
         request: RequestBlock {
             method,
             url,
-            params: if params.is_empty() { None } else { Some(params) },
-            headers: if headers.is_empty() { None } else { Some(headers) },
-            path_params: if path_params.is_empty() { None } else { Some(path_params) },
+            params: if params.is_empty() {
+                None
+            } else {
+                Some(params)
+            },
+            headers: if headers.is_empty() {
+                None
+            } else {
+                Some(headers)
+            },
+            path_params: if path_params.is_empty() {
+                None
+            } else {
+                Some(path_params)
+            },
             body,
         },
         auth,
@@ -502,7 +530,10 @@ fn build_url(request: &Value, warnings: &mut Vec<String>) -> (String, Vec<KV>, V
     };
     if url.is_empty() {
         if let Some(raw) = &raw_opt {
-            url = raw.split_once('?').map(|(b, _)| b.to_string()).unwrap_or_default();
+            url = raw
+                .split_once('?')
+                .map(|(b, _)| b.to_string())
+                .unwrap_or_default();
         }
     }
 
@@ -552,7 +583,9 @@ fn build_url(request: &Value, warnings: &mut Vec<String>) -> (String, Vec<KV>, V
             .map(|s| s.trim_start_matches(':').split('?').next().unwrap_or(s))
         {
             if !path_rows.iter().any(|kv| kv.name == seg) {
-                warnings.push(format!("path variable `:{seg}` has no value in the collection"));
+                warnings.push(format!(
+                    "path variable `:{seg}` has no value in the collection"
+                ));
             }
         }
     }
@@ -564,7 +597,9 @@ fn map_header_rows(header: &Value, name: &str, warnings: &mut Vec<String>) -> Ve
     let list = match header.as_array() {
         Some(l) => l,
         None => {
-            warnings.push(format!("`{name}`: unsupported `header` shape — headers dropped."));
+            warnings.push(format!(
+                "`{name}`: unsupported `header` shape — headers dropped."
+            ));
             return Vec::new();
         }
     };
@@ -584,7 +619,12 @@ fn map_header_rows(header: &Value, name: &str, warnings: &mut Vec<String>) -> Ve
                 }
             }
             Value::Object(_) => {
-                let key = h.get("key").and_then(|k| k.as_str()).unwrap_or("").trim().to_string();
+                let key = h
+                    .get("key")
+                    .and_then(|k| k.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
                 if key.is_empty() {
                     continue;
                 }
@@ -611,7 +651,11 @@ fn map_body(body: &Value, name: &str, warnings: &mut Vec<String>) -> Option<Body
     let mode = body.get("mode").and_then(|m| m.as_str()).unwrap_or("");
     match mode {
         "raw" => {
-            let content = body.get("raw").and_then(|r| r.as_str()).unwrap_or("").to_string();
+            let content = body
+                .get("raw")
+                .and_then(|r| r.as_str())
+                .unwrap_or("")
+                .to_string();
             let language = body
                 .get("options")
                 .and_then(|o| o.get("raw"))
@@ -639,12 +683,25 @@ fn map_body(body: &Value, name: &str, warnings: &mut Vec<String>) -> Option<Body
         }
         "formdata" => {
             let mut rows = Vec::new();
-            for entry in body.get("formdata").and_then(|f| f.as_array()).into_iter().flatten() {
-                let key = entry.get("key").and_then(|k| k.as_str()).unwrap_or("").trim().to_string();
+            for entry in body
+                .get("formdata")
+                .and_then(|f| f.as_array())
+                .into_iter()
+                .flatten()
+            {
+                let key = entry
+                    .get("key")
+                    .and_then(|k| k.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
                 if key.is_empty() {
                     continue;
                 }
-                let enabled = !entry.get("disabled").and_then(|d| d.as_bool()).unwrap_or(false);
+                let enabled = !entry
+                    .get("disabled")
+                    .and_then(|d| d.as_bool())
+                    .unwrap_or(false);
                 if entry.get("type").and_then(|t| t.as_str()) == Some("file") {
                     let src = entry
                         .get("src")
@@ -733,7 +790,12 @@ fn kv_rows(list: Option<&Value>, name: &str, warnings: &mut Vec<String>) -> Vec<
     };
     let mut rows = Vec::new();
     for entry in arr {
-        let key = entry.get("key").and_then(|k| k.as_str()).unwrap_or("").trim().to_string();
+        let key = entry
+            .get("key")
+            .and_then(|k| k.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
         if key.is_empty() {
             continue;
         }
@@ -742,7 +804,10 @@ fn kv_rows(list: Option<&Value>, name: &str, warnings: &mut Vec<String>) -> Vec<
             Some(Value::Null) | None => String::new(),
             Some(other) => other.to_string(),
         };
-        let enabled = !entry.get("disabled").and_then(|d| d.as_bool()).unwrap_or(false);
+        let enabled = !entry
+            .get("disabled")
+            .and_then(|d| d.as_bool())
+            .unwrap_or(false);
         rows.push(KV {
             name: key,
             value,
@@ -756,11 +821,16 @@ fn kv_rows(list: Option<&Value>, name: &str, warnings: &mut Vec<String>) -> Vec<
 /// Maps Postman `auth` to Keel `Auth`. Unsupported types produce a warning
 /// and no auth block (Keel `none`).
 fn map_auth(auth: &Value, name: &str, warnings: &mut Vec<String>) -> Option<Auth> {
-    let kind = auth.get("type").and_then(|t| t.as_str()).unwrap_or("noauth");
+    let kind = auth
+        .get("type")
+        .and_then(|t| t.as_str())
+        .unwrap_or("noauth");
     let list = |a: &Value| -> Value {
         // auth.<type> is an array of {key,value}; accept an object too.
         match a.get(kind) {
-            Some(Value::Array(_)) | Some(Value::Object(_)) => a.get(kind).cloned().unwrap_or(Value::Null),
+            Some(Value::Array(_)) | Some(Value::Object(_)) => {
+                a.get(kind).cloned().unwrap_or(Value::Null)
+            }
             _ => Value::Null,
         }
     };
@@ -804,7 +874,11 @@ fn map_auth(auth: &Value, name: &str, warnings: &mut Vec<String>) -> Option<Auth
                 auth_type: AuthType::Apikey,
                 key: Some(field(auth, "key")),
                 value: Some(field(auth, "value")),
-                location: Some(if location == "query" { "query".into() } else { "header".into() }),
+                location: Some(if location == "query" {
+                    "query".into()
+                } else {
+                    "header".into()
+                }),
                 ..Auth::default()
             })
         }
@@ -1119,7 +1193,11 @@ mod tests {
         let root = dir.path().join("ws");
         let result = import_fixture(&root);
 
-        assert!(result.files.contains(&"demo/upload-file.yaml".to_string()), "{:?}", result.files);
+        assert!(
+            result.files.contains(&"demo/upload-file.yaml".to_string()),
+            "{:?}",
+            result.files
+        );
         assert!(result
             .files
             .contains(&"demo/users/admin/get-order.yaml".to_string()));
@@ -1127,9 +1205,11 @@ mod tests {
             .files
             .contains(&"demo/users/create-user.yaml".to_string()));
         assert_eq!(result.skipped, 0);
-        assert!(result
-            .files
-            .contains(&"demo/weird.yaml".to_string()), "{:?}", result.files);
+        assert!(
+            result.files.contains(&"demo/weird.yaml".to_string()),
+            "{:?}",
+            result.files
+        );
         assert!(result
             .warnings
             .iter()
@@ -1155,17 +1235,25 @@ mod tests {
             std::fs::read_to_string(root.join("demo/users/admin/get-order.yaml")).expect("read");
         let doc: RequestDoc = yaml_to(&text).expect("parse");
         assert_eq!(doc.request.url, "https://{{baseUrl}}/orders/:id");
-        assert!(doc.request.url.contains("{{baseUrl}}"), "template preserved");
+        assert!(
+            doc.request.url.contains("{{baseUrl}}"),
+            "template preserved"
+        );
         let params = doc.request.params.expect("query params");
         assert_eq!(params[0].name, "expand");
-        assert!(!params.iter().any(|p| p.name == "off" && p.enabled), "disabled row kept false");
+        assert!(
+            !params.iter().any(|p| p.name == "off" && p.enabled),
+            "disabled row kept false"
+        );
         assert!(params.iter().any(|p| p.name == "off" && !p.enabled));
         let path_params = doc.request.path_params.expect("path params");
         assert_eq!(path_params[0].name, "id");
         assert_eq!(path_params[0].value, "42");
         let headers = doc.request.headers.expect("headers");
         assert_eq!(headers.len(), 2);
-        assert!(headers.iter().any(|h| h.name == "X-Trace" && h.value == "abc"));
+        assert!(headers
+            .iter()
+            .any(|h| h.name == "X-Trace" && h.value == "abc"));
     }
 
     #[test]
@@ -1190,7 +1278,10 @@ mod tests {
                 .unwrap();
         let body = json.request.body.expect("json body");
         assert_eq!(body.body_type, BodyType::Json);
-        assert!(body.content.unwrap().contains("{{noteVar}}"), "template pass-through");
+        assert!(
+            body.content.unwrap().contains("{{noteVar}}"),
+            "template pass-through"
+        );
 
         let upload: RequestDoc =
             yaml_to(&std::fs::read_to_string(root.join("demo/upload-file.yaml")).unwrap()).unwrap();
@@ -1257,7 +1348,10 @@ mod tests {
         assert_eq!(auth.auth_type, AuthType::Oauth2);
         assert_eq!(auth.grant_type, Some(OAuth2GrantType::ClientCredentials));
         assert_eq!(auth.access_token_url.as_deref(), Some("https://x/token"));
-        assert_eq!(auth.authorization_url.as_deref(), Some("https://x/authorize"));
+        assert_eq!(
+            auth.authorization_url.as_deref(),
+            Some("https://x/authorize")
+        );
         assert_eq!(auth.client_id.as_deref(), Some("cid"));
         assert_eq!(auth.client_secret.as_deref(), Some("csecret"));
         assert_eq!(auth.scope.as_deref(), Some("read write"));
@@ -1271,7 +1365,12 @@ mod tests {
         let admin = workspace::read_folder(&root.join("demo/users/admin")).expect("folder.yaml");
         assert_eq!(admin.auth.expect("basic").auth_type, AuthType::Basic);
         let users = workspace::read_folder(&root.join("demo/users")).expect("users folder");
-        assert!(users.scripts.expect("scripts").pre_request.expect("pre").contains("console.log"));
+        assert!(users
+            .scripts
+            .expect("scripts")
+            .pre_request
+            .expect("pre")
+            .contains("console.log"));
     }
 
     #[test]
@@ -1309,7 +1408,9 @@ mod tests {
         );
         // Environment merged, not duplicated.
         let envs = workspace::env_list(&root);
-        assert!(envs.iter().any(|e| e.name == "Demo API" && e.variable_count == 1));
+        assert!(envs
+            .iter()
+            .any(|e| e.name == "Demo API" && e.variable_count == 1));
     }
 
     #[test]
@@ -1330,14 +1431,19 @@ mod tests {
         )
         .unwrap();
         let result = import_postman(&source, &root, "").expect("import");
-        assert!(result.files.contains(&"environments/qa-env.yaml".to_string()));
+        assert!(result
+            .files
+            .contains(&"environments/qa-env.yaml".to_string()));
         let env = std::fs::read_to_string(root.join("environments").join("qa-env.yaml"))
             .expect("env file");
         let doc: EnvDoc = yaml_to(&env).expect("parse");
         assert_eq!(doc.name, "QA Env");
         let vars = doc.variables.expect("variables");
         // Secrets live in the keychain, never in the YAML.
-        assert_eq!(vars.get("baseUrl").map(String::as_str), Some("http://localhost:3000"));
+        assert_eq!(
+            vars.get("baseUrl").map(String::as_str),
+            Some("http://localhost:3000")
+        );
         assert_eq!(vars.get("beta").map(String::as_str), Some("off"));
         assert!(!vars.contains_key("apiKey"));
         assert!(doc.secrets.expect("secrets").contains_key("apiKey"));
@@ -1352,6 +1458,8 @@ mod tests {
         assert!(!looks_like_postman_environment(
             &serde_json::json!({ "info": { "name": "Col" }, "item": [] })
         ));
-        assert!(!looks_like_postman_environment(&serde_json::json!({ "foo": 1 })));
+        assert!(!looks_like_postman_environment(
+            &serde_json::json!({ "foo": 1 })
+        ));
     }
 }

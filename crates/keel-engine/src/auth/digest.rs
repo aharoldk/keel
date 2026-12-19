@@ -90,7 +90,11 @@ pub fn parse_challenge(header_value: &str) -> Option<Challenge> {
             while i < chars.len() && chars[i] != ',' {
                 i += 1;
             }
-            chars[v_start..i].iter().collect::<String>().trim().to_string()
+            chars[v_start..i]
+                .iter()
+                .collect::<String>()
+                .trim()
+                .to_string()
         };
         params.push((key.to_ascii_lowercase(), value));
         while i < chars.len() && (chars[i] == ',' || chars[i].is_whitespace()) {
@@ -131,13 +135,7 @@ fn quote(value: &str) -> String {
 /// Builds the `Authorization` header value for the given challenge using
 /// RFC 2617 MD5. A random `cnonce` is generated; `nc` is always
 /// `"00000001"` (single retry per exchange).
-pub fn build_header(
-    ch: &Challenge,
-    method: &str,
-    uri: &str,
-    user: &str,
-    pass: &str,
-) -> String {
+pub fn build_header(ch: &Challenge, method: &str, uri: &str, user: &str, pass: &str) -> String {
     let cnonce = random_hex(8);
     build_header_with_cnonce(ch, method, uri, user, pass, &cnonce)
 }
@@ -216,7 +214,10 @@ mod tests {
         let ch = rfc_challenge();
         assert_eq!(ch.realm, "testrealm@host.com");
         assert_eq!(ch.nonce, "dcd98b7102dd2f0e8b11d0f600bfb0c093");
-        assert_eq!(ch.opaque.as_deref(), Some("5ccc069c403ebaf9f0171e9517f40e41"));
+        assert_eq!(
+            ch.opaque.as_deref(),
+            Some("5ccc069c403ebaf9f0171e9517f40e41")
+        );
         assert_eq!(ch.qop.as_deref(), Some("auth,auth-int"));
         assert_eq!(ch.algorithm, None);
     }
@@ -247,7 +248,12 @@ mod tests {
     fn rfc2617_qop_auth_vector() {
         let ch = rfc_challenge();
         let header = build_header_with_cnonce(
-            &ch, "GET", "/dir/index.html", "Mufasa", "Circle Of Life", "0a4f113b",
+            &ch,
+            "GET",
+            "/dir/index.html",
+            "Mufasa",
+            "Circle Of Life",
+            "0a4f113b",
         );
         assert!(header.starts_with("Digest "), "{header}");
         assert!(
@@ -270,7 +276,12 @@ mod tests {
         )
         .expect("parse");
         let header = build_header_with_cnonce(
-            &ch, "GET", "/dir/index.html", "Mufasa", "Circle Of Life", "ignored",
+            &ch,
+            "GET",
+            "/dir/index.html",
+            "Mufasa",
+            "Circle Of Life",
+            "ignored",
         );
         assert!(
             header.contains("response=\"670fd8c2df070c60b045671b8b24ff02\""),
@@ -292,7 +303,12 @@ mod tests {
             .expect("cnonce present");
         assert_eq!(cnonce.len(), 16);
         let expected = build_header_with_cnonce(
-            &ch, "GET", "/dir/index.html", "Mufasa", "Circle Of Life", cnonce,
+            &ch,
+            "GET",
+            "/dir/index.html",
+            "Mufasa",
+            "Circle Of Life",
+            cnonce,
         );
         assert_eq!(header, expected);
     }

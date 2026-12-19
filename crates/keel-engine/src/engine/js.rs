@@ -195,7 +195,11 @@ impl Host {
                 let value = payload.get("value").cloned().unwrap_or(Value::Null);
                 let stored = to_storage(&value);
                 // Empty clears the current value so the committed default wins.
-                let current = if stored.is_empty() { None } else { Some(stored.clone()) };
+                let current = if stored.is_empty() {
+                    None
+                } else {
+                    Some(stored.clone())
+                };
                 self.scope.insert(name.clone(), stored.clone());
                 self.transient.insert(name.clone(), stored);
                 self.env_updates.insert(name, current);
@@ -314,7 +318,9 @@ impl Host {
                     return Err("req is only available in pre-request scripts".into());
                 }
                 let name = str_field(payload, "name")?;
-                self.req.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(&name));
+                self.req
+                    .headers
+                    .retain(|(k, _)| !k.eq_ignore_ascii_case(&name));
                 Ok(json!({}))
             }
             // ---- response (post) ----
@@ -368,14 +374,24 @@ impl Host {
             }
             // ---- flow / reporting ----
             "log" => {
-                let msg = payload.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let msg = payload
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 self.logs.push(msg);
                 Ok(json!({}))
             }
             "reportTest" => {
                 let name = str_field(payload, "name")?;
-                let pass = payload.get("pass").and_then(|v| v.as_bool()).unwrap_or(false);
-                let message = payload.get("message").and_then(|v| v.as_str()).map(String::from);
+                let pass = payload
+                    .get("pass")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let message = payload
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
                 self.tests.push(TestResultDto {
                     expect: name,
                     matcher: Some("script".into()),
@@ -419,7 +435,11 @@ impl Host {
                 Ok(json!({}))
             }
             "sleep" => {
-                let ms = payload.get("ms").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 5000.0);
+                let ms = payload
+                    .get("ms")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0)
+                    .clamp(0.0, 5000.0);
                 std::thread::sleep(std::time::Duration::from_millis(ms as u64));
                 Ok(json!({}))
             }
@@ -453,7 +473,10 @@ fn simple_interpolate(text: &str, scope: &BTreeMap<String, String>) -> String {
     let re = regex::Regex::new(r"\{\{\s*([^{}]+?)\s*\}\}").expect("static regex");
     re.replace_all(text, |caps: &regex::Captures| {
         let name = caps.get(1).expect("g1").as_str().trim();
-        scope.get(name).cloned().unwrap_or_else(|| caps.get(0).expect("g0").as_str().to_string())
+        scope
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| caps.get(0).expect("g0").as_str().to_string())
     })
     .to_string()
 }
@@ -466,35 +489,40 @@ const SHIM: &str = include_str!("js_shim.js");
 /// as `Err(message)`; host-side mutations already applied remain visible.
 pub fn run(source: &str, cell: &Rc<RefCell<Host>>) -> Result<Outcome, String> {
     use boa_engine::property::Attribute;
-    use boa_engine::{js_string, Context, JsError, JsNativeError, JsResult, JsValue, NativeFunction, Source};
+    use boa_engine::{
+        js_string, Context, JsError, JsNativeError, JsResult, JsValue, NativeFunction, Source,
+    };
 
     let mut ctx = Context::default();
     {
         let cell2 = cell.clone();
         // The closure captures only non-GC Rust data (Rc<RefCell<Host>>), so
-// nothing inside needs to be traced by the garbage collector.
-let f = unsafe { NativeFunction::from_closure(move |_this, args, ctx| -> JsResult<JsValue> {
-            let mut js_str = |v: &JsValue| -> Result<String, JsError> {
-                let s = v.to_string(ctx)?;
-                Ok(s.to_std_string_escaped())
-            };
-            let op = js_str(args.first().ok_or_else(|| {
-                JsError::from_native(JsNativeError::typ().with_message("__keel(op, payload)"))
-            })?)?;
-            let payload_raw = args.get(1).cloned().unwrap_or_else(JsValue::undefined);
-            let payload_str = if payload_raw.is_undefined() || payload_raw.is_null() {
-                "{}".to_string()
-            } else {
-                js_str(&payload_raw)?
-            };
-            let payload: Value = serde_json::from_str(&payload_str).unwrap_or_else(|_| json!({}));
-            let result = match cell2.borrow_mut().dispatch(&op, &payload) {
-                Ok(v) => v,
-                Err(e) => json!({ "error": e }),
-            };
-            let out = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
-            Ok(JsValue::from(js_string!(out)))
-        }) };
+        // nothing inside needs to be traced by the garbage collector.
+        let f = unsafe {
+            NativeFunction::from_closure(move |_this, args, ctx| -> JsResult<JsValue> {
+                let mut js_str = |v: &JsValue| -> Result<String, JsError> {
+                    let s = v.to_string(ctx)?;
+                    Ok(s.to_std_string_escaped())
+                };
+                let op = js_str(args.first().ok_or_else(|| {
+                    JsError::from_native(JsNativeError::typ().with_message("__keel(op, payload)"))
+                })?)?;
+                let payload_raw = args.get(1).cloned().unwrap_or_else(JsValue::undefined);
+                let payload_str = if payload_raw.is_undefined() || payload_raw.is_null() {
+                    "{}".to_string()
+                } else {
+                    js_str(&payload_raw)?
+                };
+                let payload: Value =
+                    serde_json::from_str(&payload_str).unwrap_or_else(|_| json!({}));
+                let result = match cell2.borrow_mut().dispatch(&op, &payload) {
+                    Ok(v) => v,
+                    Err(e) => json!({ "error": e }),
+                };
+                let out = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+                Ok(JsValue::from(js_string!(out)))
+            })
+        };
         let fn_value = JsValue::from(f.to_js_function(ctx.realm()));
         let _ = ctx.register_global_property(js_string!("__keel"), fn_value, Attribute::all());
     }
@@ -520,7 +548,10 @@ mod tests {
     use super::*;
 
     fn vars(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     fn pre_host() -> Host {
@@ -560,9 +591,15 @@ mod tests {
     #[test]
     fn set_env_var_records_current_value() {
         let cell = post_cell();
-        run_str(r#"keel.setEnvVar("FLOW", "flow-1"); keel.deleteEnvVar("old");"#, &cell);
+        run_str(
+            r#"keel.setEnvVar("FLOW", "flow-1"); keel.deleteEnvVar("old");"#,
+            &cell,
+        );
         let h = cell.borrow();
-        assert_eq!(h.env_updates.get("FLOW").and_then(|v| v.as_deref()), Some("flow-1"));
+        assert_eq!(
+            h.env_updates.get("FLOW").and_then(|v| v.as_deref()),
+            Some("flow-1")
+        );
         assert_eq!(h.env_updates.get("old").map(|v| v.is_none()), Some(true));
         assert_eq!(h.transient.get("FLOW").map(String::as_str), Some("flow-1"));
     }
@@ -570,7 +607,10 @@ mod tests {
     #[test]
     fn set_and_get_vars_across_boundary() {
         let cell = Rc::new(RefCell::new(pre_host()));
-        run_str(r#"keel.setVar("token", "abc"); keel.setVar("count", 42);"#, &cell);
+        run_str(
+            r#"keel.setVar("token", "abc"); keel.setVar("count", 42);"#,
+            &cell,
+        );
         let h = cell.borrow();
         assert_eq!(h.transient.get("token").map(String::as_str), Some("abc"));
         assert_eq!(h.transient.get("count").map(String::as_str), Some("42"));
@@ -592,7 +632,11 @@ mod tests {
         assert_eq!(h.req.url, "http://x/a/b");
         assert_eq!(h.req.method, HttpMethod::POST);
         assert!(h.req.headers.iter().any(|(k, _)| k == "X-Trace"));
-        assert!(!h.req.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("accept")));
+        assert!(!h
+            .req
+            .headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("accept")));
         assert_eq!(h.req.body.as_deref(), Some(r#"{"a":1}"#));
         assert_eq!(h.tests.len(), 1);
         assert!(h.tests[0].passed, "{:?}", h.tests[0]);
@@ -605,7 +649,11 @@ mod tests {
         let h = cell.borrow();
         assert_eq!(h.tests.len(), 1);
         assert!(!h.tests[0].passed);
-        assert!(h.tests[0].message.as_deref().unwrap_or("").contains("expected"));
+        assert!(h.tests[0]
+            .message
+            .as_deref()
+            .unwrap_or("")
+            .contains("expected"));
     }
 
     #[test]
@@ -770,9 +818,16 @@ mod tests {
         );
         {
             let h = pre.borrow();
-            assert!(h.req.headers.iter().any(|(k, v)| k == "X-Trace" && v == "pm"));
+            assert!(h
+                .req
+                .headers
+                .iter()
+                .any(|(k, v)| k == "X-Trace" && v == "pm"));
             assert_eq!(h.transient.get("token").map(String::as_str), Some("abc"));
-            assert_eq!(h.env_updates.get("token").and_then(|v| v.as_deref()), Some("abc"));
+            assert_eq!(
+                h.env_updates.get("token").and_then(|v| v.as_deref()),
+                Some("abc")
+            );
             assert_eq!(h.transient.get("col").map(String::as_str), Some("c2"));
             assert!(!h.env_updates.contains_key("col"));
             assert!(h.skip_request);
@@ -797,7 +852,10 @@ mod tests {
         let h = post.borrow();
         assert!(h.tests.iter().all(|t| t.passed), "{:?}", h.tests);
         assert_eq!(h.transient.get("saved").map(String::as_str), Some("t"));
-        assert_eq!(h.env_updates.get("saved").and_then(|v| v.as_deref()), Some("t"));
+        assert_eq!(
+            h.env_updates.get("saved").and_then(|v| v.as_deref()),
+            Some("t")
+        );
     }
 
     #[test]
@@ -816,13 +874,19 @@ mod tests {
         let h = post.borrow();
         assert!(h.tests.iter().all(|t| t.passed), "{:?}", h.tests);
         assert_eq!(h.transient.get("FLOW").map(String::as_str), Some("7"));
-        assert_eq!(h.env_updates.get("FLOW").and_then(|v| v.as_deref()), Some("7"));
+        assert_eq!(
+            h.env_updates.get("FLOW").and_then(|v| v.as_deref()),
+            Some("7")
+        );
     }
 
     #[test]
     fn secrets_are_not_readable() {
         // Secret names never appear in the scope snapshot the JS host sees.
         let cell = Rc::new(RefCell::new(pre_host()));
-        run_str(r#"if (keel.getVar("apiToken") !== null) throw new Error("leak");"#, &cell);
+        run_str(
+            r#"if (keel.getVar("apiToken") !== null) throw new Error("leak");"#,
+            &cell,
+        );
     }
 }

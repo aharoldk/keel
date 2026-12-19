@@ -142,9 +142,7 @@ fn parse_flags(args: &[String], numeric: &[&str], bools: &[&str]) -> Result<Flag
                     _ => f.tests_only = true,
                 }
             }
-            _ if a.starts_with('-') && a.len() > 1 => {
-                return Err(format!("unknown flag `{a}`"))
-            }
+            _ if a.starts_with('-') && a.len() > 1 => return Err(format!("unknown flag `{a}`")),
             _ => f.positional.push(a.to_string()),
         }
     }
@@ -252,7 +250,8 @@ fn print_tree(root: &Path, dir: &Path, depth: usize) {
         if name.starts_with('.')
             || matches!(
                 name.as_str(),
-                ".git" | ".keel"
+                ".git"
+                    | ".keel"
                     | "node_modules"
                     | "target"
                     | "environments"
@@ -334,7 +333,10 @@ fn item_line(
     error: Option<&str>,
 ) -> String {
     match status {
-        "error" => format!("ERROR  {method}  {url}  {}", error.unwrap_or("unknown error")),
+        "error" => format!(
+            "ERROR  {method}  {url}  {}",
+            error.unwrap_or("unknown error")
+        ),
         "skipped" => format!("SKIP   {method}  {url}"),
         "running" => String::new(),
         _ => {
@@ -353,7 +355,11 @@ fn item_line(
 }
 
 fn cmd_run(args: &[String], cwd: &Path) -> i32 {
-    let flags = match parse_flags(args, &["--delay", "--data"], &["-r", "--bail", "--tests-only"]) {
+    let flags = match parse_flags(
+        args,
+        &["--delay", "--data"],
+        &["-r", "--bail", "--tests-only"],
+    ) {
         Ok(f) if !f.positional.is_empty() => f,
         Ok(_) => return fail("run needs at least one path"),
         Err(e) => return fail(e),
@@ -376,7 +382,11 @@ fn cmd_run(args: &[String], cwd: &Path) -> i32 {
             Ok(r) => r,
             Err(e) => return fail(e),
         };
-        let is_dir = if rel.is_empty() { true } else { root.join(&rel).is_dir() };
+        let is_dir = if rel.is_empty() {
+            true
+        } else {
+            root.join(&rel).is_dir()
+        };
         if !is_dir && workspace::read_request(&root, &rel).is_err() {
             return fail(format!("`{raw}` is not a request or folder"));
         }
@@ -427,7 +437,10 @@ fn cmd_run(args: &[String], cwd: &Path) -> i32 {
     let mut json_items: Vec<serde_json::Value> = Vec::new();
     let mut transient: BTreeMap<String, String> = BTreeMap::new();
     let mut prev: Option<keel_lib::model::PrevResponse> = None;
-    let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
         Ok(rt) => rt,
         Err(e) => return fail(format!("runtime: {e}")),
     };
@@ -438,7 +451,10 @@ fn cmd_run(args: &[String], cwd: &Path) -> i32 {
                 runner::flatten(&root, rel, opts.recursive)
                     .into_iter()
                     .map(|(p, d, _)| {
-                        (p, (d.request.method.as_str().to_string(), d.request.url.clone()))
+                        (
+                            p,
+                            (d.request.method.as_str().to_string(), d.request.url.clone()),
+                        )
                     })
                     .collect();
             let root_for_secrets = root.clone();
@@ -511,83 +527,84 @@ fn cmd_run(args: &[String], cwd: &Path) -> i32 {
             let cli_oauth_cache = std::sync::Arc::new(keel_lib::auth::oauth2::Oauth2Cache(
                 std::sync::Mutex::new(std::collections::HashMap::new()),
             ));
-            let cli_cookie_jar = std::sync::Arc::new(std::sync::Mutex::new(
-                keel_lib::cookies::CookieJar::new(),
-            ));
+            let cli_cookie_jar =
+                std::sync::Arc::new(std::sync::Mutex::new(keel_lib::cookies::CookieJar::new()));
             let open_browser = |url: &str| -> Result<(), String> {
                 eprintln!("note: open this URL to complete OAuth2: {url}");
                 Ok(())
             };
             for (pass, row) in data_rows.iter().enumerate() {
-            let iteration_vars = keel_lib::datafile::without_secrets(row, &secret_names);
-            let output = rt.block_on(send::send(SendInput {
-                doc: &merged,
-                env_label: env_label.clone(),
-                env: env_doc.as_ref(),
-                collection: collection.as_ref(),
-                workspace_doc: Some(&workspace_doc),
-                transient: &mut transient,
-                prev: prev.as_ref(),
-                http: HttpOptions::default(),
-                secret_source: &secret_source,
-                request_path: Some(rel.clone()),
-                collection_vars: collection
-                    .as_ref()
-                    .and_then(|c| c.variables.clone())
-                    .unwrap_or_default(),
-                folder_vars: chain.merged_variables(),
-                env_values: env_values.clone(),
-                env_file: env_file.clone(),
-                workspace_root: Some(root.clone()),
-                oauth_cache: &cli_oauth_cache,
-                open_browser: &open_browser,
-                cookie_jar: Some(&cli_cookie_jar),
-                send_cookies: false,
-                store_cookies: false,
-                iteration_vars,
-            }));
-            if let Some(captured) = output.captured {
-                prev = Some(captured);
-            }
-            if let Some(record) = &output.history {
-                let _ = history::append(&root, record);
-            }
-            let res = &output.result;
-            let tests_total = res.test_results.len();
-            let tests_passed = res.test_results.iter().filter(|t| t.passed).count();
-            let status = if res.error.is_some() {
-                "error"
-            } else if flags.tests_only && tests_total == 0 {
-                "skipped"
-            } else if tests_passed == tests_total && res.status.map(|s| s < 400).unwrap_or(false) {
-                "passed"
-            } else {
-                "failed"
-            };
-            let item = RunnerItemDto {
-                path: rel.clone(),
-                name: doc.name.clone(),
-                method: doc.request.method.as_str().to_string(),
-                status: status.to_string(),
-                status_code: res.status,
-                time_ms: res.time_ms,
-                size_bytes: res.size_bytes,
-                tests_total,
-                tests_passed,
-                iteration: pass as u32,
-                error: res.error.clone(),
-            };
-            record_item(
-                &mut tally,
-                &mut json_items,
-                doc.request.method.as_str(),
-                &doc.request.url,
-                &item,
-                flags.tests_only,
-            );
-            if flags.bail && (status == "failed" || status == "error") {
-                break;
-            }
+                let iteration_vars = keel_lib::datafile::without_secrets(row, &secret_names);
+                let output = rt.block_on(send::send(SendInput {
+                    doc: &merged,
+                    env_label: env_label.clone(),
+                    env: env_doc.as_ref(),
+                    collection: collection.as_ref(),
+                    workspace_doc: Some(&workspace_doc),
+                    transient: &mut transient,
+                    prev: prev.as_ref(),
+                    http: HttpOptions::default(),
+                    secret_source: &secret_source,
+                    request_path: Some(rel.clone()),
+                    collection_vars: collection
+                        .as_ref()
+                        .and_then(|c| c.variables.clone())
+                        .unwrap_or_default(),
+                    folder_vars: chain.merged_variables(),
+                    env_values: env_values.clone(),
+                    env_file: env_file.clone(),
+                    workspace_root: Some(root.clone()),
+                    oauth_cache: &cli_oauth_cache,
+                    open_browser: &open_browser,
+                    cookie_jar: Some(&cli_cookie_jar),
+                    send_cookies: false,
+                    store_cookies: false,
+                    iteration_vars,
+                }));
+                if let Some(captured) = output.captured {
+                    prev = Some(captured);
+                }
+                if let Some(record) = &output.history {
+                    let _ = history::append(&root, record);
+                }
+                let res = &output.result;
+                let tests_total = res.test_results.len();
+                let tests_passed = res.test_results.iter().filter(|t| t.passed).count();
+                let status = if res.error.is_some() {
+                    "error"
+                } else if flags.tests_only && tests_total == 0 {
+                    "skipped"
+                } else if tests_passed == tests_total
+                    && res.status.map(|s| s < 400).unwrap_or(false)
+                {
+                    "passed"
+                } else {
+                    "failed"
+                };
+                let item = RunnerItemDto {
+                    path: rel.clone(),
+                    name: doc.name.clone(),
+                    method: doc.request.method.as_str().to_string(),
+                    status: status.to_string(),
+                    status_code: res.status,
+                    time_ms: res.time_ms,
+                    size_bytes: res.size_bytes,
+                    tests_total,
+                    tests_passed,
+                    iteration: pass as u32,
+                    error: res.error.clone(),
+                };
+                record_item(
+                    &mut tally,
+                    &mut json_items,
+                    doc.request.method.as_str(),
+                    &doc.request.url,
+                    &item,
+                    flags.tests_only,
+                );
+                if flags.bail && (status == "failed" || status == "error") {
+                    break;
+                }
             }
         }
     }
@@ -732,12 +749,13 @@ fn cmd_import_spec(kind: &str, args: &[String], cwd: &Path) -> i32 {
     };
     let folder = flags.folder.clone().unwrap_or_default();
     let result = match kind {
-        "openapi" => keel_lib::import_openapi::import_openapi(&source, &root, &folder)
-            .map(|r| keel_lib::model::OpenApiResultDto {
+        "openapi" => keel_lib::import_openapi::import_openapi(&source, &root, &folder).map(|r| {
+            keel_lib::model::OpenApiResultDto {
                 files: r.files,
                 skipped: r.skipped,
                 warnings: r.warnings,
-            }),
+            }
+        }),
         _ => keel_lib::import_postman::import_postman(&source, &root, &folder),
     };
     let result = match result {

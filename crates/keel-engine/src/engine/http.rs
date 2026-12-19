@@ -45,7 +45,10 @@ pub struct PreparedRequest {
 #[derive(Debug, Clone)]
 pub enum PreparedBody {
     None,
-    Raw { content_type: Option<&'static str>, bytes: Vec<u8> },
+    Raw {
+        content_type: Option<&'static str>,
+        bytes: Vec<u8>,
+    },
     Form(Vec<(String, String)>),
     Multipart(Vec<Part>),
 }
@@ -83,8 +86,7 @@ pub fn url_with_query(base: &str, pairs: &[(String, String)]) -> Result<String, 
     if pairs.is_empty() {
         return Ok(base.to_string());
     }
-    let mut url =
-        reqwest::Url::parse(base).map_err(|e| format!("invalid URL `{base}`: {e}"))?;
+    let mut url = reqwest::Url::parse(base).map_err(|e| format!("invalid URL `{base}`: {e}"))?;
     {
         let mut qp = url.query_pairs_mut();
         for (k, v) in pairs {
@@ -98,7 +100,12 @@ pub fn url_with_query(base: &str, pairs: &[(String, String)]) -> Result<String, 
 }
 
 fn textual_content_type(ct: &str) -> bool {
-    let ct = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let ct = ct
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     ct.starts_with("text/")
         || matches!(
             ct.as_str(),
@@ -126,7 +133,10 @@ fn parse_cookie(raw: &str) -> Option<(String, String)> {
 
 /// Performs the exchange. Transport failures return `Err` with a short,
 /// human-readable message.
-pub async fn execute(prepared: &PreparedRequest, opts: &HttpOptions) -> Result<ExchangeResult, String> {
+pub async fn execute(
+    prepared: &PreparedRequest,
+    opts: &HttpOptions,
+) -> Result<ExchangeResult, String> {
     let method = reqwest::Method::from_bytes(prepared.method.as_str().as_bytes())
         .map_err(|e| format!("invalid method: {e}"))?;
 
@@ -145,13 +155,24 @@ pub async fn execute(prepared: &PreparedRequest, opts: &HttpOptions) -> Result<E
     if opts.insecure_tls {
         client_builder = client_builder.danger_accept_invalid_certs(true);
     }
-    if let Some(proxy_url) = opts.proxy_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(proxy_url) = opts
+        .proxy_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let proxy =
             reqwest::Proxy::all(proxy_url).map_err(|e| format!("invalid proxy URL: {e}"))?;
         client_builder = client_builder.proxy(proxy);
     }
-    if let Some(ca_path) = opts.ca_cert_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let pem = std::fs::read(ca_path).map_err(|e| format!("cannot read CA cert `{ca_path}`: {e}"))?;
+    if let Some(ca_path) = opts
+        .ca_cert_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let pem =
+            std::fs::read(ca_path).map_err(|e| format!("cannot read CA cert `{ca_path}`: {e}"))?;
         let cert = reqwest::Certificate::from_pem(&pem)
             .map_err(|e| format!("invalid CA cert `{ca_path}`: {e}"))?;
         client_builder = client_builder.add_root_certificate(cert);
@@ -170,7 +191,10 @@ pub async fn execute(prepared: &PreparedRequest, opts: &HttpOptions) -> Result<E
 
     req = match &prepared.body {
         PreparedBody::None => req,
-        PreparedBody::Raw { content_type, bytes } => {
+        PreparedBody::Raw {
+            content_type,
+            bytes,
+        } => {
             if let Some(ct) = content_type {
                 let has_ct = prepared
                     .headers
@@ -204,7 +228,10 @@ pub async fn execute(prepared: &PreparedRequest, opts: &HttpOptions) -> Result<E
                             .map_err(|e| format!("mime error: {e}"))?,
                     );
                 } else {
-                    form = form.part(part.name.clone(), reqwest::multipart::Part::text(part.value.clone()));
+                    form = form.part(
+                        part.name.clone(),
+                        reqwest::multipart::Part::text(part.value.clone()),
+                    );
                 }
             }
             req.multipart(form)
@@ -234,8 +261,10 @@ pub async fn execute(prepared: &PreparedRequest, opts: &HttpOptions) -> Result<E
             Err(_) => String::from_utf8_lossy(v.as_bytes()).into_owned(),
         })
         .collect();
-    let cookies: Vec<(String, String)> =
-        set_cookie_raw.iter().filter_map(|v| parse_cookie(v)).collect();
+    let cookies: Vec<(String, String)> = set_cookie_raw
+        .iter()
+        .filter_map(|v| parse_cookie(v))
+        .collect();
 
     let content_type = response
         .headers()
@@ -256,10 +285,7 @@ pub async fn execute(prepared: &PreparedRequest, opts: &HttpOptions) -> Result<E
         (None, true) => (Some(String::new()), None),
         (_, true) => (Some(String::new()), Some(String::new())),
         (ct, false) => {
-            let is_textual = ct
-                .as_deref()
-                .map(textual_content_type)
-                .unwrap_or(false)
+            let is_textual = ct.as_deref().map(textual_content_type).unwrap_or(false)
                 || std::str::from_utf8(&bytes).is_ok();
             if is_textual {
                 (Some(String::from_utf8_lossy(&bytes).into_owned()), None)
@@ -274,10 +300,7 @@ pub async fn execute(prepared: &PreparedRequest, opts: &HttpOptions) -> Result<E
 
     Ok(ExchangeResult {
         status: Some(status.as_u16() as i64),
-        status_text: status
-            .canonical_reason()
-            .unwrap_or("")
-            .to_string(),
+        status_text: status.canonical_reason().unwrap_or("").to_string(),
         time_ms: elapsed_ms,
         size_bytes: size,
         headers,
@@ -324,11 +347,7 @@ fn transport_message(e: &reqwest::Error) -> String {
         "Request timed out".to_string()
     } else if e.is_connect() {
         let msg = e.to_string();
-        let short = msg
-            .rsplit("error: ")
-            .next()
-            .unwrap_or(&msg)
-            .to_string();
+        let short = msg.rsplit("error: ").next().unwrap_or(&msg).to_string();
         format!("Connection failed: {short}")
     } else if e.is_decode() {
         format!("Failed to read response body: {e}")
@@ -363,7 +382,9 @@ mod tests {
             headers: vec![("x-trace".to_string(), "abc".to_string())],
             body: PreparedBody::None,
         };
-        let result = execute(&prepared, &HttpOptions::default()).await.expect("ok");
+        let result = execute(&prepared, &HttpOptions::default())
+            .await
+            .expect("ok");
         assert_eq!(result.status, Some(200));
         assert_eq!(result.body_text.as_deref(), Some(r#"{"id":7}"#));
         assert_eq!(result.content_type.as_deref(), Some("application/json"));
@@ -385,7 +406,9 @@ mod tests {
             headers: vec![],
             body: PreparedBody::Form(vec![("a".into(), "1".into()), ("b".into(), "hello".into())]),
         };
-        let result = execute(&prepared, &HttpOptions::default()).await.expect("ok");
+        let result = execute(&prepared, &HttpOptions::default())
+            .await
+            .expect("ok");
         assert_eq!(result.status, Some(201));
     }
 
@@ -420,7 +443,9 @@ mod tests {
             headers: vec![],
             body: PreparedBody::None,
         };
-        let result = execute(&prepared, &HttpOptions::default()).await.expect("ok");
+        let result = execute(&prepared, &HttpOptions::default())
+            .await
+            .expect("ok");
         assert_eq!(result.cookies, vec![("sid".to_string(), "42".to_string())]);
         assert_eq!(result.set_cookie_raw.len(), 1);
         assert_eq!(result.set_cookie_raw[0], "sid=42; Path=/; HttpOnly");
@@ -454,9 +479,14 @@ mod tests {
             headers: vec![],
             body: PreparedBody::None,
         };
-        let result = execute(&prepared, &HttpOptions::default()).await.expect("ok");
+        let result = execute(&prepared, &HttpOptions::default())
+            .await
+            .expect("ok");
         assert_eq!(result.set_cookie_raw.len(), 3);
-        assert!(result.set_cookie_raw.iter().any(|c| c.starts_with("caf\u{e9}=1")));
+        assert!(result
+            .set_cookie_raw
+            .iter()
+            .any(|c| c.starts_with("caf\u{e9}=1")));
         // Parsed cookies survive too (all three pairs).
         assert_eq!(result.cookies.len(), 3);
     }
@@ -468,8 +498,7 @@ mod tests {
         let redirect_to = loop_url.clone();
         wiremock::Mock::given(wiremock::matchers::method("GET"))
             .respond_with(move |_: &wiremock::Request| {
-                wiremock::ResponseTemplate::new(302)
-                    .insert_header("location", redirect_to.clone())
+                wiremock::ResponseTemplate::new(302).insert_header("location", redirect_to.clone())
             })
             .mount(&server)
             .await;
@@ -483,7 +512,9 @@ mod tests {
             max_redirects: 2,
             ..HttpOptions::default()
         };
-        let err = execute(&prepared, &opts).await.expect_err("too many redirects");
+        let err = execute(&prepared, &opts)
+            .await
+            .expect_err("too many redirects");
         assert!(err.to_lowercase().contains("redirect"), "{err}");
     }
 
@@ -556,7 +587,9 @@ mod tests {
             headers: vec![],
             body: PreparedBody::None,
         };
-        let result = execute(&prepared, &HttpOptions::default()).await.expect("ok");
+        let result = execute(&prepared, &HttpOptions::default())
+            .await
+            .expect("ok");
         assert!(!result.truncated, "small body is never truncated");
         assert_eq!(result.body_text.as_deref(), Some("hello"));
     }

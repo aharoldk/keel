@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
-use serde::{Deserialize, Serialize};
 use base64::Engine as _;
+use futures_util::{SinkExt, StreamExt};
 use rand::RngCore;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::protocol::Message;
 
@@ -44,7 +44,12 @@ impl WsHub {
     }
 
     pub fn close(&self, session_id: &str) {
-        if let Some(session) = self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(session_id) {
+        if let Some(session) = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(session_id)
+        {
             let _ = session.tx.send(Outbound::Close);
         }
     }
@@ -62,7 +67,10 @@ impl WsHub {
         let session = sessions
             .get(session_id)
             .ok_or_else(|| "websocket session is not open".to_string())?;
-        session.tx.send(msg).map_err(|_| "websocket session closed".to_string())
+        session
+            .tx
+            .send(msg)
+            .map_err(|_| "websocket session closed".to_string())
     }
 }
 
@@ -78,7 +86,12 @@ pub struct WsConnect {
 
 /// Opens a connection and registers it under `session_id`. `emit` is called
 /// for every inbound frame and for open/close/error.
-pub async fn connect<F>(hub: Arc<WsHub>, session_id: String, spec: WsConnect, emit: F) -> Result<(), String>
+pub async fn connect<F>(
+    hub: Arc<WsHub>,
+    session_id: String,
+    spec: WsConnect,
+    emit: F,
+) -> Result<(), String>
 where
     F: Fn(WsEvent) + Send + Sync + 'static,
 {
@@ -102,7 +115,10 @@ where
         .header("connection", "Upgrade")
         .header("upgrade", "websocket")
         .header("sec-websocket-version", "13")
-        .header("sec-websocket-key", base64::engine::general_purpose::STANDARD.encode(key));
+        .header(
+            "sec-websocket-key",
+            base64::engine::general_purpose::STANDARD.encode(key),
+        );
     if !spec.protocols.is_empty() {
         request = request.header("sec-websocket-protocol", spec.protocols.join(", "));
     }
@@ -112,7 +128,9 @@ where
         }
         request = request.header(name.as_str(), value.as_str());
     }
-    let request = request.body(()).map_err(|e| format!("websocket request: {e}"))?;
+    let request = request
+        .body(())
+        .map_err(|e| format!("websocket request: {e}"))?;
 
     let (stream, response) = tokio::time::timeout(
         Duration::from_secs(30),

@@ -47,7 +47,11 @@ pub fn safe_join(root: &Path, relative: &str) -> Result<PathBuf, String> {
 /// prefix of a path that has not been created yet. Comparing a raw temp path
 /// (`/var/...`) with its canonical form (`/private/var/...`) falsely reports
 /// an escape on macOS.
-fn canonical_under(canonical_root: &Path, joined: &Path, relative: &str) -> Result<PathBuf, String> {
+fn canonical_under(
+    canonical_root: &Path,
+    joined: &Path,
+    relative: &str,
+) -> Result<PathBuf, String> {
     if joined.exists() {
         return joined
             .canonicalize()
@@ -593,8 +597,15 @@ pub fn reorder_node(
         .into_iter()
         .filter(|n| n != &name)
         .collect();
-    let at = order.iter().position(|n| n == &anchor).unwrap_or(order.len());
-    let at = if before { at } else { (at + 1).min(order.len()) };
+    let at = order
+        .iter()
+        .position(|n| n == &anchor)
+        .unwrap_or(order.len());
+    let at = if before {
+        at
+    } else {
+        (at + 1).min(order.len())
+    };
     order.insert(at, name);
     write_order(dir, root, order)?;
     Ok(moved)
@@ -629,11 +640,12 @@ pub fn move_node(root: &Path, relative: &str, dest_folder: &str) -> Result<Strin
     if dest_rel == src_rel || dest_rel.starts_with(&format!("{src_rel}/")) {
         return Err("cannot move a folder into itself".into());
     }
-    let current_parent = src
-        .parent()
-        .map(|p| rel_path(root, p))
-        .unwrap_or_default();
-    let current_parent = if current_parent == "." { String::new() } else { current_parent };
+    let current_parent = src.parent().map(|p| rel_path(root, p)).unwrap_or_default();
+    let current_parent = if current_parent == "." {
+        String::new()
+    } else {
+        current_parent
+    };
     if current_parent == dest_rel || (dest_folder.is_empty() && current_parent.is_empty()) {
         return Ok(src_rel);
     }
@@ -757,11 +769,13 @@ fn read_flow_dir(root: &Path, dir: &Path) -> Result<Vec<crate::model::FlowTreeNo
                 },
             ));
         } else if name.ends_with(".yaml") || name.ends_with(".yml") {
-            let display = flow_read(root, &rel).map(|doc| doc.name).unwrap_or_else(|_| {
-                name.trim_end_matches(".yaml")
-                    .trim_end_matches(".yml")
-                    .to_string()
-            });
+            let display = flow_read(root, &rel)
+                .map(|doc| doc.name)
+                .unwrap_or_else(|_| {
+                    name.trim_end_matches(".yaml")
+                        .trim_end_matches(".yml")
+                        .to_string()
+                });
             by_name.push((
                 name,
                 crate::model::FlowTreeNodeDto {
@@ -956,7 +970,12 @@ pub fn flow_move(root: &Path, relative: &str, dest_folder: &str) -> Result<Strin
 }
 
 /// Places `relative` before or after `target`, moving into that folder when needed.
-pub fn flow_reorder(root: &Path, relative: &str, target: &str, before: bool) -> Result<String, String> {
+pub fn flow_reorder(
+    root: &Path,
+    relative: &str,
+    target: &str,
+    before: bool,
+) -> Result<String, String> {
     let anchor = flow_node_rel(target)?;
     let moved = flow_move(root, relative, &flow_parent(&anchor))?;
     let path = flow_path(root, &moved)?;
@@ -972,9 +991,19 @@ pub fn flow_reorder(root: &Path, relative: &str, target: &str, before: bool) -> 
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let mut order: Vec<String> = flow_order_of(&dir).into_iter().filter(|n| n != &name).collect();
-    let at = order.iter().position(|n| n == &anchor_name).unwrap_or(order.len());
-    let at = if before { at } else { (at + 1).min(order.len()) };
+    let mut order: Vec<String> = flow_order_of(&dir)
+        .into_iter()
+        .filter(|n| n != &name)
+        .collect();
+    let at = order
+        .iter()
+        .position(|n| n == &anchor_name)
+        .unwrap_or(order.len());
+    let at = if before {
+        at
+    } else {
+        (at + 1).min(order.len())
+    };
     order.insert(at, name);
     write_flow_order(&dir, order)?;
     Ok(moved)
@@ -1093,7 +1122,8 @@ fn zip_files(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     for (name, bytes) in files {
         zip.start_file(name.replace('\\', "/"), opts)
             .map_err(|e| format!("zip `{name}`: {e}"))?;
-        zip.write_all(bytes).map_err(|e| format!("zip `{name}`: {e}"))?;
+        zip.write_all(bytes)
+            .map_err(|e| format!("zip `{name}`: {e}"))?;
     }
     let cursor = zip.finish().map_err(|e| format!("zip: {e}"))?;
     Ok(cursor.into_inner())
@@ -1104,7 +1134,9 @@ fn flow_rel_name(file_name: &str) -> Result<String, String> {
     let rel = file_name.replace('\\', "/");
     if rel.is_empty()
         || rel.starts_with('/')
-        || rel.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+        || rel
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
         || !(rel.ends_with(".yaml") || rel.ends_with(".yml"))
     {
         return Err("invalid flow file name".into());
@@ -1120,7 +1152,9 @@ fn flow_folder(folder: &str) -> Result<String, String> {
     }
     if rel.starts_with('/')
         || rel.ends_with('/')
-        || rel.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+        || rel
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
     {
         return Err("invalid flow folder".into());
     }
@@ -1320,7 +1354,10 @@ mod tests {
         assert_eq!(top_node.path, top);
         assert!(!std::path::Path::new(&top_node.path).is_absolute());
 
-        let folder = tree.iter().find(|n| n.kind == "folder").expect("folder node");
+        let folder = tree
+            .iter()
+            .find(|n| n.kind == "folder")
+            .expect("folder node");
         assert_eq!(folder.path, "users");
         let child = &folder.children.as_ref().expect("children")[0];
         assert_eq!(child.path, nested);
@@ -1372,10 +1409,19 @@ mod tests {
         let find_node = |name: &str| tree.iter().find(|n| n.name == name).unwrap();
 
         assert_eq!(find_node("HTTP Request").protocol, None);
-        assert_eq!(find_node("GQL Request").protocol.as_deref(), Some("graphql"));
-        assert_eq!(find_node("GQL Body Request").protocol.as_deref(), Some("graphql"));
+        assert_eq!(
+            find_node("GQL Request").protocol.as_deref(),
+            Some("graphql")
+        );
+        assert_eq!(
+            find_node("GQL Body Request").protocol.as_deref(),
+            Some("graphql")
+        );
         assert_eq!(find_node("gRPC Request").protocol.as_deref(), Some("grpc"));
-        assert_eq!(find_node("WS Request").protocol.as_deref(), Some("websocket"));
+        assert_eq!(
+            find_node("WS Request").protocol.as_deref(),
+            Some("websocket")
+        );
     }
 
     #[test]
@@ -1512,11 +1558,16 @@ mod tests {
         env_value_set(root, "staging.yaml", "baseUrl", "https://other").expect("set other env");
 
         let values = env_values_read(root, "local.yaml");
-        assert_eq!(values.get("baseUrl").map(String::as_str), Some("http://localhost:9999"));
+        assert_eq!(
+            values.get("baseUrl").map(String::as_str),
+            Some("http://localhost:9999")
+        );
         assert_eq!(values.get("region").map(String::as_str), Some("eu"));
         // Per-environment isolation.
         assert_eq!(
-            env_values_read(root, "staging.yaml").get("baseUrl").map(String::as_str),
+            env_values_read(root, "staging.yaml")
+                .get("baseUrl")
+                .map(String::as_str),
             Some("https://other")
         );
 
@@ -1721,7 +1772,9 @@ request:
             names.push(archive.by_index(i).unwrap().name().to_string());
         }
         assert!(names.iter().any(|n| n == "collection.yaml"));
-        assert!(names.iter().any(|n| n.ends_with(".yaml") && n.contains("users")));
+        assert!(names
+            .iter()
+            .any(|n| n.ends_with(".yaml") && n.contains("users")));
         let folder_bytes = export_collection_zip(root, "users").expect("folder zip");
         let mut folder = zip::ZipArchive::new(std::io::Cursor::new(folder_bytes)).expect("folder");
         for i in 0..folder.len() {
@@ -1742,7 +1795,10 @@ request:
                 schema_version: SCHEMA_VERSION.into(),
                 name: "local".into(),
                 description: Some("Dev".into()),
-                variables: Some(BTreeMap::from([("baseUrl".into(), "http://localhost".into())])),
+                variables: Some(BTreeMap::from([(
+                    "baseUrl".into(),
+                    "http://localhost".into(),
+                )])),
                 secrets: Some(BTreeMap::from([("apiToken".into(), "fallback".into())])),
             },
         )
@@ -1752,7 +1808,11 @@ request:
         let doc: EnvDoc = yaml_to(&yaml).expect("parse yaml");
         assert_eq!(doc.name, "local");
         assert_eq!(
-            doc.variables.as_ref().unwrap().get("baseUrl").map(String::as_str),
+            doc.variables
+                .as_ref()
+                .unwrap()
+                .get("baseUrl")
+                .map(String::as_str),
             Some("http://localhost")
         );
 

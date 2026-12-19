@@ -42,6 +42,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --features keel/cli -- -D warnings
 
+      - name: rustfmt
+        run: cargo fmt --all -- --check
+
       - name: TypeScript
         run: npm --prefix ui run typecheck
 

@@ -6,10 +6,9 @@ use std::path::Path;
 fn demo_workspace_is_valid() {
     let root = Path::new("../examples/demo-workspace");
 
-    let collection: CollectionDoc = yaml_to(
-        &std::fs::read_to_string(root.join("collection.yaml")).expect("collection.yaml"),
-    )
-    .expect("collection.yaml parses");
+    let collection: CollectionDoc =
+        yaml_to(&std::fs::read_to_string(root.join("collection.yaml")).expect("collection.yaml"))
+            .expect("collection.yaml parses");
     assert_eq!(collection.name, "Demo API");
 
     for rel in [

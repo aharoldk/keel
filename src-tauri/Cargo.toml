@@ -1,6 +1,6 @@
 [package]
 name = "keel"
-version = "0.3.0"
+version = "0.4.0"
 description = "Keel — a local-first, Git-native API client"
 authors = ["Keel contributors"]
 license = "MIT"

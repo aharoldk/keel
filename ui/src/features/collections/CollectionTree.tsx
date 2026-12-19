@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
+  ClipboardPaste,
   FileDown,
   FileUp,
   Folder,
@@ -17,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { open as openDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "@/api/client";
 import type { HttpMethod, TreeNode } from "@/api/types";
@@ -189,6 +191,26 @@ export function CollectionTree() {
       document.removeEventListener("keydown", onKey);
     };
   }, [headerMenu]);
+
+  const importClipboardCurl = async () => {
+    setImportBusy(true);
+    try {
+      const raw = await readText();
+      const trimmed = raw.trim();
+      if (!/^curl(\s|$)/i.test(trimmed)) {
+        toast("Clipboard does not contain a curl command", "error");
+        return;
+      }
+      const path = await api.importCurl(trimmed, importFolderRef.current);
+      await refreshTree();
+      toast(`Imported ${path}`, "success");
+      setAddMenu(false);
+    } catch (err) {
+      toast(String(err), "error");
+    } finally {
+      setImportBusy(false);
+    }
+  };
 
   const reportImport = (res: { count: number; skipped: number; warnings: string[] }) => {
     let msg = `${res.count} imported, ${res.skipped} skipped`;
@@ -754,6 +776,14 @@ export function CollectionTree() {
                 onClick={() => {
                   setAddMenu(false);
                   setImportOpen(true);
+                }}
+              />
+              <HeaderMenuItem
+                icon={<ClipboardPaste size={13} />}
+                label="Paste cURL from clipboard"
+                onClick={() => {
+                  setAddMenu(false);
+                  void importClipboardCurl();
                 }}
               />
             </div>

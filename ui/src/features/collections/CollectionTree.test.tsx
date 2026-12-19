@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import type { invoke } from "@tauri-apps/api/core";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { CollectionTree } from "./CollectionTree";
 import { installDefaultResponses, invokeMock, resetStore } from "@/test/helpers";
 import { useKeel } from "@/state/store";
+
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  readText: vi.fn(() => Promise.resolve("")),
+  writeText: vi.fn(() => Promise.resolve()),
+}));
 
 const tree = [
   {
@@ -266,6 +273,53 @@ describe("CollectionTree export", () => {  beforeEach(() => {
       defaultPath: "collection.json",
       filters: [{ name: "OpenAPI (JSON)", extensions: ["json"] }],
     });
+  });
+});
+
+describe("CollectionTree clipboard cURL import", () => {
+  beforeEach(() => {
+    installDefaultResponses();
+    resetStore();
+    useKeel.setState({ tree });
+    vi.mocked(readText).mockReset();
+  });
+
+  it("imports the clipboard curl command into the current folder", async () => {
+    vi.mocked(readText).mockResolvedValue(
+      'curl -X POST "https://api.example.com/users" -H "Content-Type: application/json" -d \'{"name":"a"}\'',
+    );
+    invokeMock.mockImplementation(((cmd: string) =>
+      Promise.resolve(cmd === "import_curl" ? "users/new-user.yaml" : null)) as unknown as typeof invoke);
+    render(<CollectionTree />);
+
+    fireEvent.click(screen.getByLabelText("Add"));
+    fireEvent.click(screen.getByText("Paste cURL from clipboard"));
+
+    await waitFor(() =>
+      expect(
+        invokeMock.mock.calls.some(
+          (c) =>
+            c[0] === "import_curl" &&
+            (c[1] as { text: string }).text.startsWith("curl -X POST"),
+        ),
+      ).toBe(true),
+    );
+    expect(useKeel.getState().toasts.some((t) => t.message.includes("Imported users/new-user.yaml"))).toBe(
+      true,
+    );
+  });
+
+  it("toasts an error when the clipboard is not a curl command", async () => {
+    vi.mocked(readText).mockResolvedValue("not a curl command");
+    render(<CollectionTree />);
+
+    fireEvent.click(screen.getByLabelText("Add"));
+    fireEvent.click(screen.getByText("Paste cURL from clipboard"));
+
+    await waitFor(() =>
+      expect(useKeel.getState().toasts.some((t) => t.kind === "error")).toBe(true),
+    );
+    expect(invokeMock.mock.calls.some((c) => c[0] === "import_curl")).toBe(false);
   });
 });
 

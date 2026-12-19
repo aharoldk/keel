@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Check,
@@ -21,9 +21,10 @@ import { cn, formatBytes, formatMs, statusClass } from "@/utils";
 import LineList from "@/features/response/LineList";
 import PreviewPane, { isPreviewable } from "@/features/response/PreviewPane";
 import ResponseTabsBar, { type ResponseTabItem } from "@/features/response/ResponseTabsBar";
+import DiffPane from "@/features/response/DiffPane";
 import TimelinePane from "@/features/response/TimelinePane";
 
-type ResponseTabId = "body" | "headers" | "cookies" | "tests" | "preview" | "timeline";
+type ResponseTabId = "body" | "headers" | "cookies" | "tests" | "preview" | "timeline" | "diff";
 
 function toBase64(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -49,6 +50,7 @@ export default function ResponseViewer(props: {
   emptyHint?: string;
 } = {}) {
   const tab = useKeel((s) => s.tabs.find((t) => t.path === s.activePath));
+  const activePath = useKeel((s) => s.activePath);
   const toast = useKeel((s) => s.toast);
   const overridden =
     props.result !== undefined || props.error !== undefined || props.loading !== undefined;
@@ -57,6 +59,7 @@ export default function ResponseViewer(props: {
   const loading = overridden ? Boolean(props.loading) : Boolean(tab?.loading);
 
   const [respTab, setRespTab] = useState<ResponseTabId>("body");
+  const [diffBaseline, setDiffBaseline] = useState("");
   const [pretty, setPretty] = useState(true);
   const [wrap, setWrap] = useState(() => {
     try {
@@ -75,6 +78,12 @@ export default function ResponseViewer(props: {
       return next;
     });
   };
+
+  // Clear the diff baseline when switching to a different request, but keep it
+  // across re-sends of the same request (the common "diff after resend" flow).
+  useEffect(() => {
+    setDiffBaseline("");
+  }, [activePath]);
 
   if (!result && !error && !loading) {
     return (
@@ -120,6 +129,7 @@ export default function ResponseViewer(props: {
     { id: "headers", label: "Headers" },
     { id: "cookies", label: "Cookies" },
     { id: "timeline", label: "Timeline" },
+    { id: "diff", label: "Diff" },
     {
       id: "tests",
       label: "Tests",
@@ -229,6 +239,13 @@ export default function ResponseViewer(props: {
       {activeRespTab === "preview" && <PreviewPane result={result} />}
       {activeRespTab === "timeline" && (
         <TimelinePane timeline={result.timeline ?? []} />
+      )}
+      {activeRespTab === "diff" && (
+        <DiffPane
+          result={result}
+          baseline={diffBaseline}
+          onBaselineChange={setDiffBaseline}
+        />
       )}
       {activeRespTab === "headers" && (
         <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-1">

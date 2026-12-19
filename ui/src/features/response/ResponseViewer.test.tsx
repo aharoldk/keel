@@ -81,4 +81,20 @@ describe("ResponseViewer", () => {
     expect(line?.className).toContain("whitespace-pre");
     expect(line?.className).not.toContain("whitespace-pre-wrap");
   });
+
+  it("keeps the diff baseline when switching response tabs", async () => {
+    render(<ResponseViewer result={mockResult} />);
+
+    fireEvent.click(screen.getByTitle("Diff"));
+    fireEvent.change(screen.getByPlaceholderText("Paste the previous response body here…"), {
+      target: { value: "old body" },
+    });
+    await screen.findByText("old body");
+
+    // Switch to Body and back: baseline must survive the tab switch.
+    fireEvent.click(screen.getByTitle("Body"));
+    fireEvent.click(screen.getByTitle("Diff"));
+    expect(screen.getByText("old body")).toBeTruthy();
+    expect(screen.queryByPlaceholderText("Paste the previous response body here…")).toBeNull();
+  });
 });

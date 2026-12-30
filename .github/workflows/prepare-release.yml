@@ -26,7 +26,7 @@ jobs:
     steps:
       # Main is protected: push with the deploy key, which is a ruleset bypass
       # actor (the built-in GITHUB_TOKEN cannot be one on a personal repo).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: main

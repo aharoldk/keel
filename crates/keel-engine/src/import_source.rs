@@ -757,10 +757,7 @@ pub fn is_git_repository_url(raw: &str) -> bool {
         return false;
     }
     let last = segments.last().copied().unwrap_or("");
-    if last.contains('.') && !url.ends_with(".git") {
-        return false;
-    }
-    true
+    !(last.contains('.') && !url.ends_with(".git"))
 }
 
 pub fn repo_name_from_url(raw: &str) -> String {

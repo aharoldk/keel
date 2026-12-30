@@ -36,7 +36,7 @@ jobs:
             cli: keel-x86_64-pc-windows-msvc.exe
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref_name }}
 

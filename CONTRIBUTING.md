@@ -5,7 +5,7 @@ development environment and how we review changes.
 
 ## Development setup
 
-Requires Rust 1.77+, Node 20+, and the [Tauri 2 system dependencies](https://v2.tauri.app/start/prerequisites/).
+Requires Rust 1.92+, Node 20+, and the [Tauri 2 system dependencies](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
 npm install

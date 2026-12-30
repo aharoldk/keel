@@ -69,7 +69,7 @@ Guides and format references live in [`docs/`](docs/README.md): [workspace layou
 
 ## Build
 
-Requires: Rust 1.77+, Node 20+, Tauri 2 system dependencies (Linux: `webkit2gtk-4.1`, `libgtk-3-dev`).
+Requires: Rust 1.92+, Node 20+, Tauri 2 system dependencies (Linux: `webkit2gtk-4.1`, `libgtk-3-dev`).
 
 ```bash
 npm install

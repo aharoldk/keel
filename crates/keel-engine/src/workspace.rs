@@ -1769,7 +1769,14 @@ request:
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("archive");
         let mut names = Vec::new();
         for i in 0..archive.len() {
-            names.push(archive.by_index(i).unwrap().name().to_string());
+            names.push(
+                archive
+                    .by_index(i)
+                    .unwrap()
+                    .name()
+                    .expect("entry name")
+                    .into_owned(),
+            );
         }
         assert!(names.iter().any(|n| n == "collection.yaml"));
         assert!(names
@@ -1778,7 +1785,12 @@ request:
         let folder_bytes = export_collection_zip(root, "users").expect("folder zip");
         let mut folder = zip::ZipArchive::new(std::io::Cursor::new(folder_bytes)).expect("folder");
         for i in 0..folder.len() {
-            let name = folder.by_index(i).unwrap().name().to_string();
+            let name = folder
+                .by_index(i)
+                .unwrap()
+                .name()
+                .expect("entry name")
+                .into_owned();
             assert!(name.starts_with("users/"), "{name}");
         }
     }

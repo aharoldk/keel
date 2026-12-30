@@ -148,7 +148,10 @@ pub fn import_zip(bytes: &[u8], root: &Path, folder: &str) -> Result<OpenApiResu
         if file.is_dir() {
             continue;
         }
-        let name = file.name().to_string();
+        let name = file
+            .name()
+            .map_err(|e| format!("read zip entry: {e}"))?
+            .into_owned();
         if name.contains("..") || name.starts_with('/') || name.starts_with('\\') {
             skipped += 1;
             warnings.push(format!("Skipped `{name}` — unsafe path."));

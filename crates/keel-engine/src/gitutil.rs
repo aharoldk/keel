@@ -139,7 +139,7 @@ pub fn status(root: &Path) -> Result<GitStatusDto, String> {
     let remote_url = repo
         .find_remote("origin")
         .ok()
-        .and_then(|r| r.url().map(|u| u.to_string()));
+        .and_then(|r| r.url().ok().map(|u| u.to_string()));
     let (ahead, behind) = ahead_behind(&repo);
 
     Ok(GitStatusDto {
@@ -160,7 +160,7 @@ fn ahead_behind(repo: &Repository) -> (Option<usize>, Option<usize>) {
     let upstream = match repo
         .head()
         .ok()
-        .and_then(|h| h.shorthand().map(|s| s.to_string()))
+        .and_then(|h| h.shorthand().ok().map(|s| s.to_string()))
         .and_then(|name| repo.find_branch(&name, git2::BranchType::Local).ok())
         .and_then(|b| b.upstream().ok())
         .and_then(|u| u.get().target())
@@ -176,7 +176,7 @@ fn ahead_behind(repo: &Repository) -> (Option<usize>, Option<usize>) {
 
 fn current_branch(repo: &Repository) -> Option<String> {
     let head = repo.head().ok()?;
-    head.shorthand().map(|s| s.to_string())
+    head.shorthand().ok().map(|s| s.to_string())
 }
 
 fn signature(repo: &Repository) -> Result<git2::Signature<'static>, String> {
@@ -264,7 +264,7 @@ pub fn discard(root: &Path) -> Result<(), String> {
     let mut untracked: Vec<String> = Vec::new();
     let mut tracked: Vec<String> = Vec::new();
     for entry in statuses.iter() {
-        let Some(path) = entry.path() else { continue };
+        let Ok(path) = entry.path() else { continue };
         let s = entry.status();
         if s.contains(Status::CONFLICTED) {
             continue;
@@ -359,7 +359,7 @@ pub fn log(root: &Path, limit: usize) -> Result<Vec<GitCommitDto>, String> {
         out.push(GitCommitDto {
             oid: oid.to_string(),
             short_oid: oid.to_string()[..7.min(oid.to_string().len())].to_string(),
-            message: commit.summary().unwrap_or("").to_string(),
+            message: commit.summary().ok().flatten().unwrap_or("").to_string(),
             author: author.name().unwrap_or("").to_string(),
             time: time_to_rfc3339(commit.time()),
         });
@@ -493,7 +493,7 @@ pub fn remotes(root: &Path) -> Result<Vec<GitRemoteDto>, String> {
     let repo = open(root)?;
     let names = repo.remotes().map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    for name in names.iter().flatten() {
+    for name in names.iter().flatten().flatten() {
         if let Ok(remote) = repo.find_remote(name) {
             out.push(GitRemoteDto {
                 name: name.to_string(),

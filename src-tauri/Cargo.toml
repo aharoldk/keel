@@ -5,7 +5,7 @@ description = "Keel — a local-first, Git-native API client"
 authors = ["Keel contributors"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.92"
 autobins = false
 default-run = "keel"
 
@@ -49,7 +49,7 @@ reqwest = { version = "0.12", default-features = false, features = [
   "http2",
   "socks",
 ] }
-git2 = { version = "0.19", default-features = false }
+git2 = { version = "0.21", default-features = false }
 notify = "8"
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
